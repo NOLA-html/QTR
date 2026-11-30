@@ -38,11 +38,28 @@ service cloud.firestore {
     }
 
     // 3. Entity Validation Blueprints
+    function isValidCentreComUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && url.matches('^https://(www\\.)?centrecom\\.com\\.au/.*$');
+    }
+
     function isValidProduct(data) {
       return data.keys().hasAll([
           'productId', 'manufacturer', 'model', 'category', 'retailer',
           'currency', 'status', 'priceSource', 'published',
           'imageReviewStatus', 'isBoxPhoto', 'centreComUrlVerified'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'manufacturer', 'model', 'category', 'retailer',
+          'productUrl', 'priceAUD', 'supplierCostAUD', 'sellingPriceAUD',
+          'priceLocked', 'productOverridePriceAUD', 'monitoringPaused',
+          'pendingReviewChange', 'currency', 'imageUrl', 'undersideImageUrl',
+          'published', 'imageReviewStatus', 'imageSource', 'isBoxPhoto',
+          'centreComUrlVerified', 'specifications', 'stockStatus', 'status',
+          'lastCheckedAt', 'lastSuccessfulCheckAt', 'priceSource',
+          'lastKnownPriceAUD', 'refreshAttempts', 'nextRefreshAt',
+          'createdAt', 'updatedAt', 'lastErrorCode'
         ])
         && isValidId(data.productId)
         && data.manufacturer is string && data.manufacturer.size() <= 100
@@ -56,7 +73,36 @@ service cloud.firestore {
         && data.centreComUrlVerified is bool
         && data.imageReviewStatus in ['verified', 'awaiting_verified_photo', 'rejected_box_photo', 'flagged']
         && data.status in ['active', 'stale', 'unavailable', 'price_check_failed', 'needs_review']
+        && (!('productUrl' in data) || data.productUrl == '' || isValidCentreComUrl(data.productUrl))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && (!('undersideImageUrl' in data) || data.undersideImageUrl == null || (data.undersideImageUrl is string && data.undersideImageUrl.size() <= 500))
+        && (!('priceAUD' in data) || data.priceAUD == null || (data.priceAUD is number && data.priceAUD >= 0))
+        && (!('supplierCostAUD' in data) || data.supplierCostAUD == null || (data.supplierCostAUD is number && data.supplierCostAUD >= 0))
+        && (!('sellingPriceAUD' in data) || data.sellingPriceAUD == null || (data.sellingPriceAUD is number && data.sellingPriceAUD >= 0))
+        && (!('productOverridePriceAUD' in data) || data.productOverridePriceAUD == null || (data.productOverridePriceAUD is number && data.productOverridePriceAUD >= 0))
+        && (!('priceLocked' in data) || data.priceLocked is bool)
+        && (!('monitoringPaused' in data) || data.monitoringPaused is bool)
         && (!data.published || (data.imageReviewStatus == 'verified' && !data.isBoxPhoto && data.centreComUrlVerified));
+    }
+
+    function isValidPriceHistory(data) {
+      return data.keys().hasAll([
+          'id', 'productId', 'priceAUD', 'currency', 'productUrl',
+          'checkedAt', 'changeType', 'verificationMethod'
+        ])
+        && data.keys().hasOnly([
+          'id', 'productId', 'priceAUD', 'currency', 'productUrl',
+          'checkedAt', 'previousPriceAUD', 'changeType', 'verificationMethod'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.productId)
+        && data.priceAUD is number && data.priceAUD >= 0
+        && data.currency == 'AUD'
+        && isValidCentreComUrl(data.productUrl)
+        && data.checkedAt is string && data.checkedAt.size() <= 64
+        && data.changeType in ['initial', 'increase', 'decrease', 'unchanged']
+        && data.verificationMethod is string && data.verificationMethod.size() <= 100
+        && exists(/databases/$(database)/documents/products/$(data.productId));
     }
 
     function isValidAssemblyPackage(data) {
@@ -125,10 +171,20 @@ service cloud.firestore {
 
     function isValidCheaperPriceSubmission(data) {
       return data.keys().hasAll(['id', 'referenceNumber', 'customerName', 'email', 'partName', 'category', 'centreComPrice', 'competitorPrice', 'verificationOutcome', 'status'])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'customerName', 'email', 'phone',
+          'partId', 'partName', 'category', 'centreComPrice', 'centreComUrl',
+          'competitorName', 'competitorUrl', 'competitorPrice', 'priceDelta',
+          'isBrandNew', 'isInStock', 'notes', 'verificationOutcome',
+          'verificationReason', 'status', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.id)
         && data.referenceNumber is string && data.referenceNumber.size() <= 30
         && data.customerName is string && data.customerName.size() <= 100
         && data.email is string && data.email.size() <= 150
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('competitorUrl' in data) || (data.competitorUrl is string && data.competitorUrl.size() <= 500))
         && data.partName is string && data.partName.size() <= 200
         && data.category is string && data.category.size() <= 50
         && data.centreComPrice is number && data.centreComPrice >= 0
@@ -137,19 +193,32 @@ service cloud.firestore {
         && data.status in ['pending', 'approved', 'rejected', 'more_info'];
     }
 
+    function isValidAdminDoc(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'role'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && data.uid == adminId
+        && data.email is string && data.email.size() <= 150
+        && data.role in ['admin', 'superadmin'];
+    }
+
     // 4. Products Catalogue (Only verified, published, non-box products are public)
     match /products/{productId} {
       allow get: if isValidId(productId) && (existing().published == true || isAdmin());
       allow list: if resource.data.published == true || isVerifiedAdminToken();
-      allow create, update: if isValidId(productId) && isAdmin() && isValidProduct(incoming());
+      allow create, update: if isValidId(productId) && isAdmin()
+        && isValidProduct(incoming())
+        && incoming().productId == productId;
       allow delete: if isValidId(productId) && isAdmin();
     }
 
-    // 5. Price History Audit Logs
+    // 5. Price History Audit Logs (Strictly append-only / immutable)
     match /priceHistory/{historyId} {
       allow get: if isValidId(historyId) && isAdmin();
       allow list: if isVerifiedAdminToken();
-      allow create, update, delete: if isValidId(historyId) && isAdmin();
+      allow create: if isValidId(historyId) && isAdmin()
+        && isValidPriceHistory(incoming())
+        && incoming().id == historyId;
+      allow update, delete: if false;
     }
 
     // 6. Configurable Assembly Packages
@@ -201,16 +270,22 @@ service cloud.firestore {
       }
     }
 
-    // 8. Customer Cheaper Price Requests
+    // 8. Customer Cheaper Price Requests (Public creates pending only; admin reviews)
     match /cheaperPriceRequests/{requestId} {
-      allow create: if isValidId(requestId) && isValidCheaperPriceSubmission(incoming());
-      allow get, update, delete: if isValidId(requestId) && isAdmin();
+      allow create: if isValidId(requestId)
+        && isValidCheaperPriceSubmission(incoming())
+        && incoming().id == requestId
+        && (incoming().status == 'pending' || isAdmin());
+      allow get, delete: if isValidId(requestId) && isAdmin();
+      allow update: if isValidId(requestId) && isAdmin() && isValidCheaperPriceSubmission(incoming());
       allow list: if isVerifiedAdminToken();
     }
 
-    // 9. Admin Accounts
+    // 9. Admin Accounts (Owner token only for writes; zero self-escalation)
     match /admins/{adminId} {
-      allow get, create, update, delete: if isValidId(adminId) && isAdmin();
+      allow get: if isValidId(adminId) && isAdmin();
+      allow create, update: if isValidId(adminId) && isVerifiedAdminToken() && isValidAdminDoc(incoming(), adminId);
+      allow delete: if isValidId(adminId) && isVerifiedAdminToken();
       allow list: if isVerifiedAdminToken();
     }
   }

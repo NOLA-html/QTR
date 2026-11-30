@@ -16,12 +16,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
       <div className="qtr-wrap grid gap-12 py-16 md:grid-cols-[1.4fr_repeat(3,1fr)] md:gap-8">
         <div className="max-w-sm">
           <span className="flex items-center gap-2.5">
-            <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" className="shrink-0">
-              <rect width="34" height="34" rx="5" fill="#FFFFFF" />
-              <circle cx="15" cy="15" r="6.2" stroke="#0F172A" strokeWidth="2.1" fill="none" />
-              <path d="M19.6 19.6 L24.8 24.8" stroke="#0EA5E9" strokeWidth="2.1" strokeLinecap="round" />
-              <path d="M8 27.5 H26" stroke="#CBD5E1" strokeWidth="1.2" strokeLinecap="round" />
-            </svg>
+            <img
+              src="/favicon.png"
+              alt="Qwick Tech Repairs logo"
+              width={34}
+              height={34}
+              className="h-[34px] w-[34px] shrink-0 rounded-md object-contain bg-[#040B29]"
+            />
             <span className="flex flex-col leading-none">
               <span className="font-heading text-[15px] font-extrabold tracking-tight text-white">
                 Qwick Tech

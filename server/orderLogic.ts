@@ -16,6 +16,166 @@ export const ORDER_STAGES = [
 
 export type OrderStage = (typeof ORDER_STAGES)[number] | 'Cancelled';
 
+export const REPAIR_STAGES = [
+  'Received',
+  'Diagnosing',
+  'Awaiting Customer Approval',
+  'Repairing',
+  'Waiting for Parts',
+  'Ready for Collection or Return',
+  'Completed',
+  'Cancelled'
+] as const;
+
+export type RepairStage = (typeof REPAIR_STAGES)[number];
+
+export interface RepairStageEntry {
+  stage: RepairStage;
+  updatedAt: string;
+  updatedBy: string;
+  note?: string;
+}
+
+export interface RepairAttachmentMeta {
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'application/pdf';
+  sizeBytes: number;
+  dataUrl?: string;
+}
+
+export interface GmailAuditLog {
+  id: string;
+  action: 'send' | 'resend' | 'read_inbox';
+  recipientEmail: string;
+  recipientName?: string;
+  relatedReference?: string;
+  subject: string;
+  status: 'sent' | 'failed';
+  errorMessage?: string;
+  gmailMessageId?: string;
+  adminEmail: string;
+  createdAt: string;
+}
+
+export function normalizeRepairStage(rawStatus?: string | null): RepairStage {
+  const s = String(rawStatus || '').trim();
+  const map: Record<string, RepairStage> = {
+    'Received': 'Received',
+    'Under Review': 'Diagnosing',
+    'Diagnosing': 'Diagnosing',
+    'Assessment & Quote': 'Awaiting Customer Approval',
+    'Awaiting Customer Approval': 'Awaiting Customer Approval',
+    'In Progress': 'Repairing',
+    'Repairing': 'Repairing',
+    'Waiting for Parts': 'Waiting for Parts',
+    'Ready for Pickup': 'Ready for Collection or Return',
+    'Ready for Collection or Return': 'Ready for Collection or Return',
+    'Completed': 'Completed',
+    'Cancelled': 'Cancelled'
+  };
+  if (map[s]) return map[s];
+  if ((REPAIR_STAGES as readonly string[]).includes(s)) return s as RepairStage;
+  return 'Received';
+}
+
+const MAX_REPAIR_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const ALLOWED_REPAIR_MIMES = new Set(['image/jpeg', 'image/png', 'application/pdf']);
+
+export function validateRepairAttachment(raw: any): {
+  valid: boolean;
+  error?: string;
+  attachment?: RepairAttachmentMeta;
+} {
+  if (!raw) return { valid: true };
+  const fileName = String(raw.fileName || '').trim().slice(0, 140);
+  const mimeType = String(raw.mimeType || '').trim().toLowerCase();
+  const sizeBytes = Number(raw.sizeBytes || 0);
+  const dataUrl = typeof raw.dataUrl === 'string' ? raw.dataUrl : undefined;
+
+  if (!fileName) return { valid: false, error: 'Attachment filename is missing.' };
+  if (!ALLOWED_REPAIR_MIMES.has(mimeType)) {
+    return { valid: false, error: 'Fault photo/PDF must be JPG, PNG, or PDF format.' };
+  }
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_REPAIR_ATTACHMENT_BYTES) {
+    return { valid: false, error: 'Fault photo/PDF must be 8 MB or smaller.' };
+  }
+  if (dataUrl && !dataUrl.startsWith(`data:${mimeType};base64,`)) {
+    return { valid: false, error: 'Invalid fault attachment encoding.' };
+  }
+  return {
+    valid: true,
+    attachment: {
+      fileName,
+      mimeType: mimeType as RepairAttachmentMeta['mimeType'],
+      sizeBytes,
+      dataUrl
+    }
+  };
+}
+
+export function buildCustomerSafeRepairDto(
+  repair: any,
+  options: { accessVia: 'email_verified' | 'token' } = { accessVia: 'email_verified' }
+) {
+  const status = normalizeRepairStage(repair.status);
+  const base: Record<string, any> = {
+    id: repair.id,
+    referenceNumber: repair.referenceNumber,
+    customerName: options.accessVia === 'email_verified' ? repair.customerName : undefined,
+    deviceType: repair.deviceType,
+    manufacturerAndModel: repair.manufacturerAndModel,
+    operatingSystem: repair.operatingSystem,
+    repairCategory: repair.repairCategory,
+    problemDescription: options.accessVia === 'email_verified' ? repair.problemDescription : undefined,
+    preferredContactMethod: repair.preferredContactMethod || 'Email',
+    serviceSpeed: repair.serviceSpeed,
+    expressFee: repair.expressFee,
+    status,
+    stageHistory: Array.isArray(repair.stageHistory)
+      ? repair.stageHistory.map((h: any) => ({
+          stage: normalizeRepairStage(h.stage),
+          updatedAt: h.updatedAt,
+          note: h.note
+        }))
+      : [{ stage: status, updatedAt: repair.updatedAt || repair.createdAt }],
+    customerUpdates: Array.isArray(repair.customerUpdates)
+      ? repair.customerUpdates.map((u: any) => ({
+          id: u.id,
+          message: u.message,
+          createdAt: u.createdAt,
+          author: u.author || 'QTR Technician'
+        }))
+      : [],
+    repairQuote: repair.repairQuote
+      ? {
+          amountAUD: Number(repair.repairQuote.amountAUD || 0),
+          summary: repair.repairQuote.summary || '',
+          status: repair.repairQuote.status || 'pending',
+          sentAt: repair.repairQuote.sentAt || null,
+          respondedAt: repair.repairQuote.respondedAt || null,
+          customerDecisionNote: repair.repairQuote.customerDecisionNote || null
+        }
+      : null,
+    partsRequired: Array.isArray(repair.partsRequired)
+      ? repair.partsRequired.map((p: any) => ({
+          name: p.name,
+          status: p.status || 'Pending',
+          eta: p.eta || null
+        }))
+      : [],
+    collectionDetails: repair.collectionDetails || null,
+    hasAttachment: Boolean(repair.attachment),
+    attachmentFileName: repair.attachment?.fileName || null,
+    createdAt: repair.createdAt,
+    updatedAt: repair.updatedAt
+  };
+  if (options.accessVia === 'email_verified') {
+    base.email = repair.email;
+    base.trackingToken = repair.trackingToken;
+  }
+  return base;
+}
+
 export const PART_ITEM_STATUSES = [
   'Not Ordered',
   'Ready to Order',

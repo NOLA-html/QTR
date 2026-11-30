@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { BuilderPart } from '../data/builderCatalog.ts';
 import type { ResearchedMotherboardSpecs, MotherboardCompatibilityReport } from '../../server/aiMotherboardResearcher.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface CustomerSuppliedMotherboardModalProps {
   isOpen: boolean;
@@ -106,7 +107,7 @@ export const CustomerSuppliedMotherboardModal: React.FC<CustomerSuppliedMotherbo
         setStageMessage('Cross-referencing whole-build compatibility with selected CPU, RAM & Chassis...');
       }, 1400);
 
-      const res = await fetch('/api/motherboard/research', {
+      const { ok, data, error } = await safeFetchJson<any>('/api/motherboard/research', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -124,9 +125,8 @@ export const CustomerSuppliedMotherboardModal: React.FC<CustomerSuppliedMotherbo
         })
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to research motherboard specifications');
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to research motherboard specifications');
       }
 
       setResearchedSpecs(data.researchedSpecs);
@@ -248,17 +248,9 @@ export const CustomerSuppliedMotherboardModal: React.FC<CustomerSuppliedMotherbo
                       </span>
                     )}
                   </div>
-                  {selectedMotherboard.centreComUrl && (
-                    <a
-                      href={selectedMotherboard.centreComUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:underline pt-1"
-                    >
-                      <span>Verified Centre Com Product Reference</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
+                  <p className="text-[11px] font-semibold text-slate-500 pt-1">
+                    PC components sourced from Centre Com.
+                  </p>
                 </div>
                 <div className="text-right shrink-0">
                   <span className="text-xs text-slate-400 line-through block">

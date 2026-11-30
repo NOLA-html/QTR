@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Package, Search, RefreshCw, AlertTriangle } from 'lucide-react';
 import { PART_ITEM_STATUSES } from '../../server/orderLogic.ts';
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface AdminPartsProcurementTabProps {
   onOpenOrderParts: (orderId: string) => void;
@@ -19,11 +20,10 @@ export const AdminPartsProcurementTab: React.FC<AdminPartsProcurementTabProps> =
     setLoading(true);
     try {
       const headers = await getAdminAuthHeaders();
-      const res = await fetch('/api/admin/parts-procurement', {
+      const { ok, data } = await safeFetchJson<any>('/api/admin/parts-procurement', {
         headers
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         setItems(data.items || []);
       }
     } catch (err) {

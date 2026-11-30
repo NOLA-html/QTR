@@ -19,14 +19,14 @@
     },
     "status": "needs_review",
     "stockStatus": "in_stock",
-    "lastCheckedAt": "2026-11-26T01:04:01.701Z",
-    "lastSuccessfulCheckAt": "2026-11-26T01:04:01.701Z",
+    "lastCheckedAt": "2026-11-30T00:22:29.930Z",
+    "lastSuccessfulCheckAt": "2026-11-30T00:22:29.930Z",
     "priceSource": "Centre Com",
     "lastKnownPriceAUD": 109,
     "refreshAttempts": 0,
-    "nextRefreshAt": "2026-11-27T01:04:01.701Z",
+    "nextRefreshAt": "2026-12-01T00:22:29.930Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T01:04:01.701Z",
+    "updatedAt": "2026-11-30T00:22:29.930Z",
     "lastErrorCode": null,
     "published": false,
     "imageReviewStatus": "awaiting_verified_photo",
@@ -34,7 +34,15 @@
     "isBoxPhoto": false,
     "centreComUrlVerified": false,
     "manualVerificationNote": "Reverting test price change",
-    "manuallyVerifiedBy": "TestAdmin"
+    "manuallyVerifiedBy": "TestAdmin",
+    "sku": "cpu-r3-4100",
+    "sellingPriceAUD": 109,
+    "supplierCostAUD": 109,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r5-5600x",
@@ -53,22 +61,30 @@
       "TDP": "65W",
       "Memory Support": "DDR4-3200"
     },
-    "status": "active",
+    "status": "price_check_failed",
     "stockStatus": "in_stock",
-    "lastCheckedAt": "2026-11-26T00:57:04.208Z",
+    "lastCheckedAt": "2026-11-30T00:16:43.492Z",
     "lastSuccessfulCheckAt": "2026-11-26T00:57:04.208Z",
     "priceSource": "Centre Com",
     "lastKnownPriceAUD": 179,
-    "refreshAttempts": 0,
-    "nextRefreshAt": "2026-11-27T00:57:04.216Z",
+    "refreshAttempts": 1,
+    "nextRefreshAt": "2026-11-30T02:16:43.606Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": null,
+    "updatedAt": "2026-11-30T00:16:43.606Z",
+    "lastErrorCode": "HTTP 403 from Centre Com (Forbidden)",
     "published": true,
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r5-5600x",
+    "sellingPriceAUD": 179,
+    "supplierCostAUD": 179,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r5-7600",
@@ -87,22 +103,30 @@
       "TDP": "65W",
       "Memory Support": "DDR5-5200"
     },
-    "status": "active",
+    "status": "price_check_failed",
     "stockStatus": "in_stock",
-    "lastCheckedAt": "2026-11-26T00:57:04.208Z",
+    "lastCheckedAt": "2026-11-30T00:16:44.810Z",
     "lastSuccessfulCheckAt": "2026-11-26T00:57:04.208Z",
     "priceSource": "Centre Com",
     "lastKnownPriceAUD": 284,
-    "refreshAttempts": 0,
-    "nextRefreshAt": "2026-11-27T00:57:04.216Z",
+    "refreshAttempts": 1,
+    "nextRefreshAt": "2026-11-30T02:16:44.924Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": null,
+    "updatedAt": "2026-11-30T00:16:44.924Z",
+    "lastErrorCode": "HTTP 403 from Centre Com (Forbidden)",
     "published": true,
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r5-7600",
+    "sellingPriceAUD": 284,
+    "supplierCostAUD": 284,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r5-7500x3d",
@@ -136,7 +160,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r5-7500x3d",
+    "sellingPriceAUD": 399,
+    "supplierCostAUD": 399,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r7-7800x3d",
@@ -170,7 +202,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r7-7800x3d",
+    "sellingPriceAUD": 529,
+    "supplierCostAUD": 529,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r7-9800x3d",
@@ -204,7 +244,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r7-9800x3d",
+    "sellingPriceAUD": 609,
+    "supplierCostAUD": 609,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r9-7900x",
@@ -239,7 +287,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-r9-7900x",
+    "sellingPriceAUD": 589,
+    "supplierCostAUD": 589,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r9-9900x",
@@ -274,7 +330,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-r9-9900x",
+    "sellingPriceAUD": 689,
+    "supplierCostAUD": 689,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-i3-14100",
@@ -309,7 +373,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-i3-14100",
+    "sellingPriceAUD": 189,
+    "supplierCostAUD": 189,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-i5-12400f",
@@ -343,7 +415,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-i5-12400f",
+    "sellingPriceAUD": 209,
+    "supplierCostAUD": 209,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-i5-14600kf",
@@ -377,7 +457,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-i5-14600kf",
+    "sellingPriceAUD": 429,
+    "supplierCostAUD": 429,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-i7-14700k",
@@ -411,7 +499,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-i7-14700k",
+    "sellingPriceAUD": 599,
+    "supplierCostAUD": 599,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-i9-14900kf",
@@ -445,7 +541,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-i9-14900kf",
+    "sellingPriceAUD": 789,
+    "supplierCostAUD": 789,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-cu7-265k",
@@ -479,7 +583,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-cu7-265k",
+    "sellingPriceAUD": 629,
+    "supplierCostAUD": 629,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-cu9-285k",
@@ -513,7 +625,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cpu-cu9-285k",
+    "sellingPriceAUD": 949,
+    "supplierCostAUD": 949,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-b650m-gaming-plus",
@@ -524,7 +644,7 @@
     "productUrl": "https://www.centrecom.com.au/msi-b650m-gaming-plus-wifi-ddr5-am5-micro-atx",
     "priceAUD": 229,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-msi-b650m-gaming-plus.webp",
     "specifications": {
       "Form Factor": "Micro-ATX",
       "Socket": "AM5",
@@ -532,7 +652,7 @@
       "Memory Slots": "4 x DDR5",
       "Networking": "Wi-Fi 6E + 2.5Gb LAN"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -541,13 +661,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-msi-b650m-gaming-plus",
+    "sellingPriceAUD": 229,
+    "supplierCostAUD": 229,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-tuf-b650em-plus",
@@ -558,7 +687,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b650em-plus-wifi-am5-micro-atx",
     "priceAUD": 269,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-tuf-b650em-plus.png",
     "specifications": {
       "Form Factor": "Micro-ATX",
       "Socket": "AM5",
@@ -566,7 +695,7 @@
       "Memory Slots": "4 x DDR5",
       "PCIe Slots": "PCIe 5.0 x16"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -575,13 +704,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-tuf-b650em-plus",
+    "sellingPriceAUD": 269,
+    "supplierCostAUD": 269,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-tuf-b650e-plus",
@@ -592,7 +730,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b650e-plus-wifi-am5-atx",
     "priceAUD": 319,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-tuf-b650e-plus.png",
     "specifications": {
       "Form Factor": "ATX",
       "Socket": "AM5",
@@ -600,7 +738,7 @@
       "Memory Slots": "4 x DDR5",
       "PCIe Slots": "PCIe 5.0 x16 + Gen 5 M.2"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -609,13 +747,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-tuf-b650e-plus",
+    "sellingPriceAUD": 319,
+    "supplierCostAUD": 319,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-b850m-e",
@@ -626,7 +773,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b850m-e-wifi",
     "priceAUD": 209,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-b850m-e.png",
     "specifications": {
       "Form Factor": "Micro-ATX",
       "Socket": "AM5",
@@ -635,7 +782,7 @@
       "PCIe Slots": "1 x PCIe 5.0 x16, 1 x PCIe 4.0 x16",
       "Networking": "Wi-Fi 6E + 2.5Gb Ethernet"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -644,13 +791,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-b850m-e",
+    "sellingPriceAUD": 209,
+    "supplierCostAUD": 209,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-sapphire-nitro-b850m",
@@ -685,7 +841,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-sapphire-nitro-b850m",
+    "sellingPriceAUD": 179,
+    "supplierCostAUD": 179,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-b850-tomahawk",
@@ -719,7 +883,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-b850-tomahawk",
+    "sellingPriceAUD": 379,
+    "supplierCostAUD": 379,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-b650-gaming-plus",
@@ -754,7 +926,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-b650-gaming-plus",
+    "sellingPriceAUD": 269,
+    "supplierCostAUD": 269,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-x870e-tomahawk",
@@ -788,7 +968,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-x870e-tomahawk",
+    "sellingPriceAUD": 549,
+    "supplierCostAUD": 549,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-x670e-strix",
@@ -799,7 +987,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-rog-strix-x670e-e-gaming-wifi",
     "priceAUD": 699,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-x670e-strix.png",
     "specifications": {
       "Form Factor": "ATX",
       "Socket": "AM5",
@@ -808,7 +996,7 @@
       "PCIe Slots": "2 x PCIe 5.0 x16 slots",
       "VRM": "18 + 2 Power Stages (110A)"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -817,13 +1005,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-x670e-strix",
+    "sellingPriceAUD": 699,
+    "supplierCostAUD": 699,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-b550m-a",
@@ -834,7 +1031,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-prime-b550m-a-wifi-ii",
     "priceAUD": 129,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-b550m-a.png",
     "specifications": {
       "Form Factor": "Micro-ATX",
       "Socket": "AM4",
@@ -843,7 +1040,7 @@
       "PCIe Slots": "1 x PCIe 4.0 x16",
       "Networking": "Wi-Fi 6 + Bluetooth 5.2"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -852,13 +1049,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-b550m-a",
+    "sellingPriceAUD": 129,
+    "supplierCostAUD": 129,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-b550-tomahawk",
@@ -892,7 +1098,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-b550-tomahawk",
+    "sellingPriceAUD": 219,
+    "supplierCostAUD": 219,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-b760m-d4",
@@ -926,7 +1140,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-b760m-d4",
+    "sellingPriceAUD": 199,
+    "supplierCostAUD": 199,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-b760-tomahawk-d5",
@@ -960,7 +1182,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-b760-tomahawk-d5",
+    "sellingPriceAUD": 299,
+    "supplierCostAUD": 299,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-b760-plus-d5",
@@ -971,7 +1201,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b760-plus-wifi-ddr5",
     "priceAUD": 289,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-b760-plus-d5.png",
     "specifications": {
       "Form Factor": "ATX",
       "Socket": "LGA1700",
@@ -979,7 +1209,7 @@
       "Memory Slots": "4 x DDR5",
       "PCIe Slots": "PCIe 5.0 x16 SafeSlot Core+"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -988,13 +1218,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-b760-plus-d5",
+    "sellingPriceAUD": 289,
+    "supplierCostAUD": 289,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-z790-tomahawk",
@@ -1028,7 +1267,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-z790-tomahawk",
+    "sellingPriceAUD": 399,
+    "supplierCostAUD": 399,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-tuf-z890-plus",
@@ -1039,7 +1286,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-tuf-gaming-z890-plus-wifi-lga1851-atx",
     "priceAUD": 459,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-tuf-z890-plus.webp",
     "specifications": {
       "Form Factor": "ATX",
       "Socket": "LGA1851",
@@ -1047,7 +1294,7 @@
       "Memory Slots": "4 x DDR5",
       "Wi-Fi": "Wi-Fi 7 + Thunderbolt 4"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -1056,13 +1303,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-tuf-z890-plus",
+    "sellingPriceAUD": 459,
+    "supplierCostAUD": 459,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-z890e-strix",
@@ -1073,7 +1329,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-rog-strix-z890-e-gaming-wifi-lga1851-atx",
     "priceAUD": 729,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-z890e-strix.png",
     "specifications": {
       "Form Factor": "ATX",
       "Socket": "LGA1851",
@@ -1081,7 +1337,7 @@
       "Memory Slots": "4 x DDR5",
       "M.2 / USB": "7 x M.2 Slots + Dual Thunderbolt 4 + Wi-Fi 7"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -1090,13 +1346,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-z890e-strix",
+    "sellingPriceAUD": 729,
+    "supplierCostAUD": 729,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-asus-z890-strix",
@@ -1107,7 +1372,7 @@
     "productUrl": "https://www.centrecom.com.au/asus-rog-strix-z890-f-gaming-wifi",
     "priceAUD": 599,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/mb-asus-z890-strix.png",
     "specifications": {
       "Form Factor": "ATX",
       "Socket": "LGA1851",
@@ -1116,7 +1381,7 @@
       "Thunderbolt": "Dual Thunderbolt 4 Type-C ports",
       "Wi-Fi": "Wi-Fi 7"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -1125,13 +1390,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "mb-asus-z890-strix",
+    "sellingPriceAUD": 599,
+    "supplierCostAUD": 599,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mb-msi-z890-tomahawk",
@@ -1165,7 +1439,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "mb-msi-z890-tomahawk",
+    "sellingPriceAUD": 499,
+    "supplierCostAUD": 499,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-gskill-16-d4",
@@ -1176,7 +1458,7 @@
     "productUrl": "https://www.centrecom.com.au/g-skill-trident-z-rgb-16gb-2-8gb-ddr4-3600-cl16",
     "priceAUD": 199,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/ram-gskill-16-d4.jpg",
     "specifications": {
       "Capacity": "16GB (2 x 8GB)",
       "Speed": "DDR4-3600",
@@ -1184,7 +1466,7 @@
       "Voltage": "1.35V",
       "RGB": "Yes (Customizable Aura)"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -1193,13 +1475,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "ram-gskill-16-d4",
+    "sellingPriceAUD": 199,
+    "supplierCostAUD": 199,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-corsair-16-d4",
@@ -1231,7 +1522,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ram-corsair-16-d4",
+    "sellingPriceAUD": 65,
+    "supplierCostAUD": 65,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-lexar-thor-16-d5",
@@ -1264,7 +1563,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ram-lexar-thor-16-d5",
+    "sellingPriceAUD": 119,
+    "supplierCostAUD": 119,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-patriot-16-d5",
@@ -1297,7 +1604,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ram-patriot-16-d5",
+    "sellingPriceAUD": 379,
+    "supplierCostAUD": 379,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-corsair-32-d5",
@@ -1330,7 +1645,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ram-corsair-32-d5",
+    "sellingPriceAUD": 189,
+    "supplierCostAUD": 189,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-gskill-z5-32-d5",
@@ -1363,7 +1686,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ram-gskill-z5-32-d5",
+    "sellingPriceAUD": 239,
+    "supplierCostAUD": 239,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-klevv-32-d5",
@@ -1396,7 +1727,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ram-klevv-32-d5",
+    "sellingPriceAUD": 769,
+    "supplierCostAUD": 769,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-corsair-64-d5",
@@ -1429,7 +1768,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-corsair-64-d5",
+    "sellingPriceAUD": 1499,
+    "supplierCostAUD": 1499,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-palit-5050",
@@ -1462,7 +1809,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-palit-5050",
+    "sellingPriceAUD": 449,
+    "supplierCostAUD": 449,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-asus-5050",
@@ -1496,7 +1851,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-asus-5050",
+    "sellingPriceAUD": 499,
+    "supplierCostAUD": 499,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-palit-3060",
@@ -1530,7 +1893,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-palit-3060",
+    "sellingPriceAUD": 539,
+    "supplierCostAUD": 539,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-gigabyte-rx7600",
@@ -1563,7 +1934,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-gigabyte-rx7600",
+    "sellingPriceAUD": 439,
+    "supplierCostAUD": 439,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-xfx-rx7600",
@@ -1596,7 +1975,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-xfx-rx7600",
+    "sellingPriceAUD": 469,
+    "supplierCostAUD": 469,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-asus-5060",
@@ -1629,7 +2016,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-asus-5060",
+    "sellingPriceAUD": 549,
+    "supplierCostAUD": 549,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-inno3d-5060ti",
@@ -1662,7 +2057,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-inno3d-5060ti",
+    "sellingPriceAUD": 789,
+    "supplierCostAUD": 789,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-asus-9060xt",
@@ -1695,7 +2098,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-asus-9060xt",
+    "sellingPriceAUD": 649,
+    "supplierCostAUD": 649,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-sapphire-9060xt-pure",
@@ -1728,7 +2139,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-sapphire-9060xt-pure",
+    "sellingPriceAUD": 679,
+    "supplierCostAUD": 679,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-sapphire-9070xt-pulse",
@@ -1761,7 +2180,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-sapphire-9070xt-pulse",
+    "sellingPriceAUD": 1199,
+    "supplierCostAUD": 1199,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-sapphire-9070xt-pure",
@@ -1794,7 +2221,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-sapphire-9070xt-pure",
+    "sellingPriceAUD": 1249,
+    "supplierCostAUD": 1249,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-powercolor-9070xt",
@@ -1828,7 +2263,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-powercolor-9070xt",
+    "sellingPriceAUD": 1229,
+    "supplierCostAUD": 1229,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-rtx4060-asus",
@@ -1861,7 +2304,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-rtx4060-asus",
+    "sellingPriceAUD": 459,
+    "supplierCostAUD": 459,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-rtx4070-super",
@@ -1894,7 +2345,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-rtx4070-super",
+    "sellingPriceAUD": 949,
+    "supplierCostAUD": 949,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-rtx4080-super",
@@ -1927,7 +2386,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "gpu-rtx4080-super",
+    "sellingPriceAUD": 1699,
+    "supplierCostAUD": 1699,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-biwin-512gb",
@@ -1960,7 +2427,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ssd-biwin-512gb",
+    "sellingPriceAUD": 99,
+    "supplierCostAUD": 99,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-crucial-e100-1tb",
@@ -1992,7 +2467,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-crucial-e100-1tb",
+    "sellingPriceAUD": 229,
+    "supplierCostAUD": 229,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-crucial-1tb",
@@ -2024,7 +2507,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ssd-crucial-1tb",
+    "sellingPriceAUD": 139,
+    "supplierCostAUD": 139,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-samsung-990pro-1tb",
@@ -2056,7 +2547,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-samsung-990pro-1tb",
+    "sellingPriceAUD": 384,
+    "supplierCostAUD": 384,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-biwin-2tb",
@@ -2089,7 +2588,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "ssd-biwin-2tb",
+    "sellingPriceAUD": 399,
+    "supplierCostAUD": 399,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-samsung-870evo-2tb",
@@ -2100,14 +2607,14 @@
     "productUrl": "https://www.centrecom.com.au/samsung-870-evo-2tb-2-5-sata-iii-ssd",
     "priceAUD": 269,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/ssd-samsung-870evo-2tb.jpg",
     "specifications": {
       "Capacity": "2TB",
       "Form Factor": "2.5\" SATA III 6Gb/s",
       "Sequential Read": "560 MB/s",
       "Endurance": "1200 TBW"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -2116,13 +2623,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "ssd-samsung-870evo-2tb",
+    "sellingPriceAUD": 269,
+    "supplierCostAUD": 269,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "hdd-wd-purple-2tb",
@@ -2155,7 +2671,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "hdd-wd-purple-2tb",
+    "sellingPriceAUD": 119,
+    "supplierCostAUD": 119,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-amd-wraith",
@@ -2188,7 +2712,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cooler-amd-wraith",
+    "sellingPriceAUD": 0,
+    "supplierCostAUD": 0,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-deepcool-ak400",
@@ -2199,14 +2731,14 @@
     "productUrl": "https://www.centrecom.com.au/deepcool-ak400-120mm-pwm-air-cooler-black",
     "priceAUD": 39,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/cooler-deepcool-ak400.jpg",
     "specifications": {
       "Type": "Single-Tower Air Cooler",
       "Heatpipes": "4 x Direct-Touch Copper",
       "Height": "155 mm",
       "TDP Rating": "220W"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -2215,13 +2747,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "cooler-deepcool-ak400",
+    "sellingPriceAUD": 39,
+    "supplierCostAUD": 39,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-montech-nx600",
@@ -2255,7 +2796,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cooler-montech-nx600",
+    "sellingPriceAUD": 55,
+    "supplierCostAUD": 55,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-thermalright-pa120",
@@ -2266,14 +2815,14 @@
     "productUrl": "https://www.centrecom.com.au/thermalright-peerless-assassin-120-se-argb-dual-tower",
     "priceAUD": 65,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/cooler-thermalright-pa120.png",
     "specifications": {
       "Type": "Dual-Tower Air Cooler",
       "Heatpipes": "6 x 6mm AGHP Heatpipes",
       "Height": "155 mm",
       "Fans": "Dual 120mm ARGB PWM"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -2282,13 +2831,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "cooler-thermalright-pa120",
+    "sellingPriceAUD": 65,
+    "supplierCostAUD": 65,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-arctic-lf3-240",
@@ -2320,7 +2878,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cooler-arctic-lf3-240",
+    "sellingPriceAUD": 139,
+    "supplierCostAUD": 139,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-corsair-titan-240",
@@ -2352,7 +2918,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cooler-corsair-titan-240",
+    "sellingPriceAUD": 299,
+    "supplierCostAUD": 299,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-asus-lc360",
@@ -2385,7 +2959,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cooler-asus-lc360",
+    "sellingPriceAUD": 109,
+    "supplierCostAUD": 109,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-asus-strix-lc3-360",
@@ -2417,7 +2999,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cooler-asus-strix-lc3-360",
+    "sellingPriceAUD": 349,
+    "supplierCostAUD": 349,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cooler-corsair-titan-360",
@@ -2449,7 +3039,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "cooler-corsair-titan-360",
+    "sellingPriceAUD": 369,
+    "supplierCostAUD": 369,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "case-deepcool-matrexx30",
@@ -2482,7 +3080,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "case-deepcool-matrexx30",
+    "sellingPriceAUD": 45,
+    "supplierCostAUD": 45,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "case-okinos-aqua-uno",
@@ -2493,7 +3099,7 @@
     "productUrl": "https://www.centrecom.com.au/okinos-aqua-uno-zebra-micro-atx-3-argb-fans-usb-c",
     "priceAUD": 59,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/case-okinos-aqua-uno.jpg",
     "specifications": {
       "Form Factor Support": "Micro-ATX, Mini-ITX",
       "Fans": "3 x pre-installed ARGB fans",
@@ -2501,7 +3107,7 @@
       "Max GPU Length": "330 mm",
       "Max CPU Cooler": "165 mm"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -2510,13 +3116,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "case-okinos-aqua-uno",
+    "sellingPriceAUD": 59,
+    "supplierCostAUD": 59,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "case-asus-ap201-black",
@@ -2527,14 +3142,14 @@
     "productUrl": "https://www.centrecom.com.au/asus-prime-ap201-tempered-glass-micro-atx-black",
     "priceAUD": 129,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/case-asus-ap201-black.png",
     "specifications": {
       "Form Factor Support": "Micro-ATX, Mini-ITX",
       "Side Panel": "Tempered Glass + Mesh Top",
       "Radiator Mount": "Up to 360mm top",
       "Max GPU Length": "338 mm"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -2543,13 +3158,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "case-asus-ap201-black",
+    "sellingPriceAUD": 129,
+    "supplierCostAUD": 129,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "case-asus-a32-plus",
@@ -2560,14 +3184,14 @@
     "productUrl": "https://www.centrecom.com.au/asus-a32-plus-tg-argb-dual-chamber-panoramic-atx",
     "priceAUD": 125,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/case-asus-a32-plus.png",
     "specifications": {
       "Form Factor Support": "ATX, Micro-ATX, Mini-ITX",
       "Chamber Design": "Dual-chamber hidden PSU layout",
       "Radiator Mount": "Up to 360mm top or side",
       "Max GPU Length": "390 mm"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -2576,13 +3200,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "case-asus-a32-plus",
+    "sellingPriceAUD": 125,
+    "supplierCostAUD": 125,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "case-corsair-4000d",
@@ -2593,14 +3226,14 @@
     "productUrl": "https://www.centrecom.com.au/corsair-4000d-airflow-mid-tower-tempered-glass",
     "priceAUD": 139,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/case-corsair-4000d.jpg",
     "specifications": {
       "Form Factor Support": "ATX, Micro-ATX, Mini-ITX",
       "Front Panel": "High airflow steel mesh",
       "Cable Routing": "RapidRoute 25mm channel",
       "Max GPU Length": "360 mm"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -2609,13 +3242,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "case-corsair-4000d",
+    "sellingPriceAUD": 139,
+    "supplierCostAUD": 139,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "case-corsair-frame-4000d-white",
@@ -2648,7 +3290,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "case-corsair-frame-4000d-white",
+    "sellingPriceAUD": 159,
+    "supplierCostAUD": 159,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "psu-asus-750w",
@@ -2659,14 +3309,14 @@
     "productUrl": "https://www.centrecom.com.au/asus-prime-750w-80-bronze",
     "priceAUD": 79,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/psu-asus-750w.png",
     "specifications": {
       "Wattage": "750 Watts",
       "Efficiency": "80 PLUS Bronze Certified",
       "Bearings": "Dual ball fan bearing",
       "Protections": "OPP, OVP, UVP, SCP, OCP"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -2675,13 +3325,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "psu-asus-750w",
+    "sellingPriceAUD": 79,
+    "supplierCostAUD": 79,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "psu-silverstone-850w",
@@ -2714,7 +3373,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "psu-silverstone-850w",
+    "sellingPriceAUD": 125,
+    "supplierCostAUD": 125,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "psu-antec-850w",
@@ -2747,7 +3414,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "psu-antec-850w",
+    "sellingPriceAUD": 129,
+    "supplierCostAUD": 129,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "psu-corsair-1000w",
@@ -2758,13 +3433,13 @@
     "productUrl": "https://www.centrecom.com.au/corsair-rm1000x-1000w-80-gold-fully-modular-atx-3-0",
     "priceAUD": 279,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/psu-corsair-1000w.jpg",
     "specifications": {
       "Wattage": "1000 Watts",
       "Fan Mode": "Zero RPM Low-Load Silence",
       "Warranty": "10-Year Manufacturer Warranty"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -2773,13 +3448,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "psu-corsair-1000w",
+    "sellingPriceAUD": 279,
+    "supplierCostAUD": 279,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "fans-montech-3pack",
@@ -2812,7 +3496,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "fans-montech-3pack",
+    "sellingPriceAUD": 45,
+    "supplierCostAUD": 45,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "fans-arctic-5pack",
@@ -2844,7 +3536,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "fans-arctic-5pack",
+    "sellingPriceAUD": 49,
+    "supplierCostAUD": 49,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "fans-nzxt-f120-white",
@@ -2876,7 +3576,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "fans-nzxt-f120-white",
+    "sellingPriceAUD": 99,
+    "supplierCostAUD": 99,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "fans-corsair-ml140",
@@ -2907,7 +3615,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "fans-corsair-ml140",
+    "sellingPriceAUD": 89,
+    "supplierCostAUD": 89,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "acc-noctua-nth1",
@@ -2938,7 +3654,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "acc-noctua-nth1",
+    "sellingPriceAUD": 19,
+    "supplierCostAUD": 19,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "acc-tt-gpu-holder",
@@ -2969,7 +3693,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "acc-tt-gpu-holder",
+    "sellingPriceAUD": 29,
+    "supplierCostAUD": 29,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "acc-cm-atlas-argb",
@@ -3000,7 +3732,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "acc-cm-atlas-argb",
+    "sellingPriceAUD": 49,
+    "supplierCostAUD": 49,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "os-win11-home",
@@ -3011,13 +3751,13 @@
     "productUrl": "https://www.centrecom.com.au/microsoft-windows-11-home-oem-64-bit",
     "priceAUD": 179,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/os-win11-home.jpg",
     "specifications": {
       "Version": "Windows 11 Home 64-bit",
       "License": "Genuine OEM Digital Product Key",
       "DirectX": "DirectX 12 Ultimate & Auto HDR"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -3026,13 +3766,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "os-win11-home",
+    "sellingPriceAUD": 179,
+    "supplierCostAUD": 179,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "os-win11-pro",
@@ -3043,13 +3792,13 @@
     "productUrl": "https://www.centrecom.com.au/microsoft-windows-11-pro-oem-64-bit",
     "priceAUD": 229,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/os-win11-pro.jpg",
     "specifications": {
       "Version": "Windows 11 Pro 64-bit",
       "Security": "BitLocker Drive Encryption",
       "Virtualization": "Hyper-V & Windows Sandbox"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-10-29T22:44:09.341Z",
@@ -3058,13 +3807,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-10-28T22:26:04.839Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "os-win11-pro",
+    "sellingPriceAUD": 229,
+    "supplierCostAUD": 229,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "os-none",
@@ -3095,7 +3853,15 @@
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "sku": "os-none",
+    "sellingPriceAUD": 0,
+    "supplierCostAUD": 0,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-msi-mp242-24",
@@ -3106,13 +3872,13 @@
     "productUrl": "https://www.centrecom.com.au/msi-pro-mp242-e14a-23-8-full-hd-144hz-ips-monitor",
     "priceAUD": 149,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-msi-mp242-24.webp",
     "specifications": {
       "Type": "Monitor",
       "Size / Panel": "23.8\" 1080p IPS",
       "Refresh Rate": "144Hz 1ms MPRT"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3121,13 +3887,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-msi-mp242-24",
+    "sellingPriceAUD": 149,
+    "supplierCostAUD": 149,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-samsung-g5-32",
@@ -3138,13 +3913,13 @@
     "productUrl": "https://www.centrecom.com.au/samsung-odyssey-g5-g50f-32-qhd-180hz-1ms-ips-gaming-monitor",
     "priceAUD": 449,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-samsung-g5-32.png",
     "specifications": {
       "Type": "Monitor",
       "Resolution": "32\" 2560x1440 QHD IPS",
       "Refresh Rate": "180Hz FreeSync"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3153,13 +3928,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-samsung-g5-32",
+    "sellingPriceAUD": 449,
+    "supplierCostAUD": 449,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-keychron-k2he",
@@ -3170,13 +3954,13 @@
     "productUrl": "https://www.centrecom.com.au/keychron-k2-he-wireless-magnetic-switch-custom-keyboard-black-",
     "priceAUD": 219,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-keychron-k2he.jpg",
     "specifications": {
       "Type": "Keyboard",
       "Switches": "Hall Effect Magnetic Rapid Trigger",
       "Connectivity": "2.4GHz / Bluetooth / USB-C"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3185,13 +3969,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-keychron-k2he",
+    "sellingPriceAUD": 219,
+    "supplierCostAUD": 219,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-logitech-mk470",
@@ -3202,12 +3995,12 @@
     "productUrl": "https://www.centrecom.com.au/logitech-mk470-slim-wireless-keyboard-mouse-combo",
     "priceAUD": 79,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-logitech-mk470.png",
     "specifications": {
       "Type": "Keyboard & Mouse Combo",
       "Connectivity": "2.4GHz USB Nano Receiver"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3216,13 +4009,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-logitech-mk470",
+    "sellingPriceAUD": 79,
+    "supplierCostAUD": 79,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-logitech-g203",
@@ -3233,13 +4035,13 @@
     "productUrl": "https://www.centrecom.com.au/logitech-g203-lightsync-wired-gaming-mouse-lilac-",
     "priceAUD": 49,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-logitech-g203.png",
     "specifications": {
       "Type": "Mouse",
       "Sensor": "8000 DPI Gaming Grade",
       "Lighting": "LIGHTSYNC RGB"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3248,13 +4050,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-logitech-g203",
+    "sellingPriceAUD": 49,
+    "supplierCostAUD": 49,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-logitech-superlight2-dex",
@@ -3265,13 +4076,13 @@
     "productUrl": "https://www.centrecom.com.au/logitech-g-pro-x-superlight-2-dex-wireless-mouse-black-",
     "priceAUD": 249,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-logitech-superlight2-dex.png",
     "specifications": {
       "Type": "Mouse",
       "Sensor": "HERO 2 (44K DPI)",
       "Polling": "Up to 8000Hz LIGHTSPEED"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3280,13 +4091,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-logitech-superlight2-dex",
+    "sellingPriceAUD": 249,
+    "supplierCostAUD": 249,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-hyperx-cloud3s",
@@ -3297,13 +4117,13 @@
     "productUrl": "https://www.centrecom.com.au/hyperx-cloud-iii-s-wireless-gaming-headset-black-red-",
     "priceAUD": 229,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-hyperx-cloud3s.jpg",
     "specifications": {
       "Type": "Headphones / Headset",
       "Drivers": "53mm Angled Neodymium",
       "Wireless": "2.4GHz + Bluetooth Dual Mode"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3312,13 +4132,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-hyperx-cloud3s",
+    "sellingPriceAUD": 229,
+    "supplierCostAUD": 229,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-blue-yeti-nano",
@@ -3329,13 +4158,13 @@
     "productUrl": "https://www.centrecom.com.au/blue-yeti-nano-premium-usb-microphone-blackout-",
     "priceAUD": 159,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-blue-yeti-nano.png",
     "specifications": {
       "Type": "Microphone",
       "Resolution": "24-bit / 48kHz USB Condenser",
       "Patterns": "Cardioid & Omnidirectional"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3344,13 +4173,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-blue-yeti-nano",
+    "sellingPriceAUD": 159,
+    "supplierCostAUD": 159,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-steelseries-qck-xxl",
@@ -3361,13 +4199,13 @@
     "productUrl": "https://www.centrecom.com.au/steelseries-qck-cloth-gaming-mousepad-xxl-",
     "priceAUD": 49,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-steelseries-qck-xxl.png",
     "specifications": {
       "Type": "Mousepad",
       "Size": "900 × 400 × 4 mm Desk Mat",
       "Surface": "Micro-Woven Cloth"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3376,13 +4214,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-steelseries-qck-xxl",
+    "sellingPriceAUD": 49,
+    "supplierCostAUD": 49,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-logitech-z407",
@@ -3393,13 +4240,13 @@
     "productUrl": "https://www.centrecom.com.au/logitech-z407-2-1-computer-speakers-with-wireless-dial",
     "priceAUD": 149,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-logitech-z407.png",
     "specifications": {
       "Type": "Speakers",
       "Output": "80W Peak 2.1 + Down-Firing Subwoofer",
       "Inputs": "USB, Bluetooth 5.0, 3.5mm"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3408,13 +4255,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-logitech-z407",
+    "sellingPriceAUD": 149,
+    "supplierCostAUD": 149,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "periph-asus-raikiri2",
@@ -3425,13 +4281,13 @@
     "productUrl": "https://www.centrecom.com.au/asus-rog-raikiri-ii-wireless-pc-xbox-controller",
     "priceAUD": 249,
     "currency": "AUD",
-    "imageUrl": null,
+    "imageUrl": "/images/centrecom/periph-asus-raikiri2.webp",
     "specifications": {
       "Type": "Controller",
       "Connectivity": "Tri-Mode 2.4GHz / Bluetooth / USB-C",
       "Features": "TMR Anti-Drift Joysticks + Rear Paddles"
     },
-    "status": "needs_review",
+    "status": "active",
     "stockStatus": "in_stock",
     "lastCheckedAt": "2026-11-26T00:57:04.208Z",
     "lastSuccessfulCheckAt": "2026-11-23T08:11:58.919Z",
@@ -3440,13 +4296,22 @@
     "refreshAttempts": 0,
     "nextRefreshAt": "2026-11-27T00:57:04.216Z",
     "createdAt": "2026-11-23T08:11:58.919Z",
-    "updatedAt": "2026-11-26T00:57:04.208Z",
-    "lastErrorCode": "AWAITING_VERIFIED_CENTRECOM_PHOTO_AND_URL",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "updatedAt": "2026-11-26T22:17:05.911Z",
+    "lastErrorCode": null,
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "manualVerificationNote": "Verified unpackaged exact-match product image.",
+    "sku": "periph-asus-raikiri2",
+    "sellingPriceAUD": 249,
+    "supplierCostAUD": 249,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r5-5600",
@@ -3480,7 +4345,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r5-5600",
+    "sellingPriceAUD": 169,
+    "supplierCostAUD": 169,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r7-5700x",
@@ -3514,7 +4387,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r7-5700x",
+    "sellingPriceAUD": 299,
+    "supplierCostAUD": 299,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r5-7500f",
@@ -3548,7 +4429,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r5-7500f",
+    "sellingPriceAUD": 209,
+    "supplierCostAUD": 209,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r5-7600x",
@@ -3582,7 +4471,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r5-7600x",
+    "sellingPriceAUD": 279,
+    "supplierCostAUD": 279,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-r7-7700",
@@ -3616,7 +4513,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-r7-7700",
+    "sellingPriceAUD": 449,
+    "supplierCostAUD": 449,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-i5-14400f",
@@ -3650,7 +4555,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-i5-14400f",
+    "sellingPriceAUD": 244,
+    "supplierCostAUD": 244,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-i9-14900k",
@@ -3684,7 +4597,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-i9-14900k",
+    "sellingPriceAUD": 639,
+    "supplierCostAUD": 639,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "cpu-core-ultra-5-245k",
@@ -3718,7 +4639,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "cpu-core-ultra-5-245k",
+    "sellingPriceAUD": 249,
+    "supplierCostAUD": 249,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-xfx-9070gre",
@@ -3751,7 +4680,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-xfx-9070gre",
+    "sellingPriceAUD": 739,
+    "supplierCostAUD": 739,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-gigabyte-9070xt-ice",
@@ -3784,7 +4721,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-gigabyte-9070xt-ice",
+    "sellingPriceAUD": 1449,
+    "supplierCostAUD": 1449,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-msi-5050-shadow",
@@ -3817,7 +4762,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-msi-5050-shadow",
+    "sellingPriceAUD": 499,
+    "supplierCostAUD": 499,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-gigabyte-5060-eagle",
@@ -3850,7 +4803,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-gigabyte-5060-eagle",
+    "sellingPriceAUD": 699,
+    "supplierCostAUD": 699,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-pny-5060ti-8g",
@@ -3883,7 +4844,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-pny-5060ti-8g",
+    "sellingPriceAUD": 729,
+    "supplierCostAUD": 729,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-gigabyte-5070-gaming",
@@ -3916,7 +4885,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-gigabyte-5070-gaming",
+    "sellingPriceAUD": 1449,
+    "supplierCostAUD": 1449,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-pny-5070ti",
@@ -3949,7 +4926,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-pny-5070ti",
+    "sellingPriceAUD": 1949,
+    "supplierCostAUD": 1949,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-asus-5080-prime",
@@ -3982,7 +4967,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-asus-5080-prime",
+    "sellingPriceAUD": 3099,
+    "supplierCostAUD": 3099,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "gpu-palit-5090-gamerock",
@@ -4015,7 +5008,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "gpu-palit-5090-gamerock",
+    "sellingPriceAUD": 11999,
+    "supplierCostAUD": 11999,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-kingston-fury-16-d4",
@@ -4048,7 +5049,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-kingston-fury-16-d4",
+    "sellingPriceAUD": 219,
+    "supplierCostAUD": 219,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-gskill-neo-32-d4",
@@ -4080,7 +5089,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-gskill-neo-32-d4",
+    "sellingPriceAUD": 328,
+    "supplierCostAUD": 328,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-gskill-aegis-32-d4",
@@ -4113,7 +5130,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-gskill-aegis-32-d4",
+    "sellingPriceAUD": 328,
+    "supplierCostAUD": 328,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-pny-xlr8-32-d4",
@@ -4146,7 +5171,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-pny-xlr8-32-d4",
+    "sellingPriceAUD": 349,
+    "supplierCostAUD": 349,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-gskill-flare-16-d5",
@@ -4179,7 +5212,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-gskill-flare-16-d5",
+    "sellingPriceAUD": 359,
+    "supplierCostAUD": 359,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-kingston-fury-16-d5",
@@ -4211,7 +5252,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-kingston-fury-16-d5",
+    "sellingPriceAUD": 499,
+    "supplierCostAUD": 499,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-kingston-fury-64-d5",
@@ -4244,7 +5293,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-kingston-fury-64-d5",
+    "sellingPriceAUD": 2099,
+    "supplierCostAUD": 2099,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-team-tcreate-64-d5",
@@ -4277,7 +5334,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-team-tcreate-64-d5",
+    "sellingPriceAUD": 1799,
+    "supplierCostAUD": 1799,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-samsung-990pro-2tb",
@@ -4309,7 +5374,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-samsung-990pro-2tb",
+    "sellingPriceAUD": 769,
+    "supplierCostAUD": 769,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-crucial-p310-500gb",
@@ -4341,7 +5414,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-crucial-p310-500gb",
+    "sellingPriceAUD": 199,
+    "supplierCostAUD": 199,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-kingston-nv3-1tb",
@@ -4373,7 +5454,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-kingston-nv3-1tb",
+    "sellingPriceAUD": 199,
+    "supplierCostAUD": 199,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-kingston-nv3-2tb",
@@ -4405,7 +5494,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-kingston-nv3-2tb",
+    "sellingPriceAUD": 409,
+    "supplierCostAUD": 409,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-lexar-nq780-1tb",
@@ -4437,7 +5534,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-lexar-nq780-1tb",
+    "sellingPriceAUD": 185,
+    "supplierCostAUD": 185,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-gigabyte-4000e-1tb",
@@ -4469,7 +5574,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-gigabyte-4000e-1tb",
+    "sellingPriceAUD": 189,
+    "supplierCostAUD": 189,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-biwin-nv3500-1tb",
@@ -4501,7 +5614,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-biwin-nv3500-1tb",
+    "sellingPriceAUD": 159,
+    "supplierCostAUD": 159,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-pny-cs1031-1tb",
@@ -4533,7 +5654,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-pny-cs1031-1tb",
+    "sellingPriceAUD": 159,
+    "supplierCostAUD": 159,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-lexar-ns100-1tb",
@@ -4565,7 +5694,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-lexar-ns100-1tb",
+    "sellingPriceAUD": 149,
+    "supplierCostAUD": 149,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ssd-crucial-bx500-1tb",
@@ -4597,7 +5734,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ssd-crucial-bx500-1tb",
+    "sellingPriceAUD": 239,
+    "supplierCostAUD": 239,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-samsung-odyssey-g55t-34in",
@@ -4630,7 +5775,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-samsung-odyssey-g55t-34in",
+    "sellingPriceAUD": 329,
+    "supplierCostAUD": 329,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-msi-pro-mp273u-27in",
@@ -4663,7 +5816,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-msi-pro-mp273u-27in",
+    "sellingPriceAUD": 229,
+    "supplierCostAUD": 229,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-asus-rog-strix-xg27acmes-27in",
@@ -4696,7 +5857,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-asus-rog-strix-xg27acmes-27in",
+    "sellingPriceAUD": 379,
+    "supplierCostAUD": 379,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-msi-pro-mp165-e6-15-6in",
@@ -4728,7 +5897,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-msi-pro-mp165-e6-15-6in",
+    "sellingPriceAUD": 135,
+    "supplierCostAUD": 135,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-msi-pro-mp251-e14l-24-5in",
@@ -4761,7 +5938,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-msi-pro-mp251-e14l-24-5in",
+    "sellingPriceAUD": 94,
+    "supplierCostAUD": 94,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-hp-series-5-pro-524da-23-8in",
@@ -4794,7 +5979,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-hp-series-5-pro-524da-23-8in",
+    "sellingPriceAUD": 189,
+    "supplierCostAUD": 189,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-lenovo-thinkvision-t24-40-23-8in",
@@ -4827,7 +6020,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-lenovo-thinkvision-t24-40-23-8in",
+    "sellingPriceAUD": 219,
+    "supplierCostAUD": 219,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-dell-pro-p-27-p2726h-27in",
@@ -4860,7 +6061,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-dell-pro-p-27-p2726h-27in",
+    "sellingPriceAUD": 275,
+    "supplierCostAUD": 275,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-samsung-viewfinity-s7-s70h-27in",
@@ -4892,7 +6101,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-samsung-viewfinity-s7-s70h-27in",
+    "sellingPriceAUD": 269,
+    "supplierCostAUD": 269,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "mon-lg-24ba550-b-23-8in",
@@ -4925,7 +6142,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "mon-lg-24ba550-b-23-8in",
+    "sellingPriceAUD": 139,
+    "supplierCostAUD": 139,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-razer-blackshark-v2-x",
@@ -4957,7 +6182,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-razer-blackshark-v2-x",
+    "sellingPriceAUD": 99,
+    "supplierCostAUD": 99,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-logitech-h340",
@@ -4989,7 +6222,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-logitech-h340",
+    "sellingPriceAUD": 43,
+    "supplierCostAUD": 43,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-logitech-h390",
@@ -5021,7 +6262,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-logitech-h390",
+    "sellingPriceAUD": 89,
+    "supplierCostAUD": 89,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-logitech-g335",
@@ -5053,7 +6302,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-logitech-g335",
+    "sellingPriceAUD": 79,
+    "supplierCostAUD": 79,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-logitech-g321-lightspeed",
@@ -5085,7 +6342,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-logitech-g321-lightspeed",
+    "sellingPriceAUD": 97,
+    "supplierCostAUD": 97,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-logitech-g522-lightspeed",
@@ -5117,7 +6382,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-logitech-g522-lightspeed",
+    "sellingPriceAUD": 199,
+    "supplierCostAUD": 199,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-logitech-pro-x-2-lightspeed",
@@ -5149,7 +6422,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-logitech-pro-x-2-lightspeed",
+    "sellingPriceAUD": 295,
+    "supplierCostAUD": 295,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-jabra-evolve2-65-flex",
@@ -5181,7 +6462,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-jabra-evolve2-65-flex",
+    "sellingPriceAUD": 329,
+    "supplierCostAUD": 329,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "headset-jabra-evolve2-75",
@@ -5213,7 +6502,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "headset-jabra-evolve2-75",
+    "sellingPriceAUD": 381,
+    "supplierCostAUD": 381,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-kingston-fury-32-d5",
@@ -5246,7 +6543,15 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-kingston-fury-32-d5",
+    "sellingPriceAUD": 889,
+    "supplierCostAUD": 889,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   },
   {
     "productId": "ram-kingston-fury-rgb-32-d5",
@@ -5279,6 +6584,14 @@
     "imageReviewStatus": "verified",
     "imageSource": "centrecom",
     "isBoxPhoto": false,
-    "centreComUrlVerified": true
+    "centreComUrlVerified": true,
+    "sku": "ram-kingston-fury-rgb-32-d5",
+    "sellingPriceAUD": 829,
+    "supplierCostAUD": 829,
+    "priceLocked": false,
+    "productOverridePriceAUD": null,
+    "monitoringPaused": false,
+    "pendingReviewChange": null,
+    "undersideImageUrl": null
   }
 ]

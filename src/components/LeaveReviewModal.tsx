@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Star, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface LeaveReviewModalProps {
   isOpen: boolean;
@@ -38,7 +39,7 @@ export const LeaveReviewModal: React.FC<LeaveReviewModalProps> = ({
     setError(null);
 
     try {
-      const response = await fetch('/api/reviews', {
+      const { ok, data, error: fetchError } = await safeFetchJson<any>('/api/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -49,9 +50,8 @@ export const LeaveReviewModal: React.FC<LeaveReviewModalProps> = ({
         })
       });
 
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || 'Failed to submit review');
+      if (!ok || !data?.success) {
+        throw new Error(fetchError || data?.error || 'Failed to submit review');
       }
 
       setSuccess(true);

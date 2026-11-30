@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   Info,
   Search,
-  ExternalLink,
   ShoppingCart,
   Share2,
   Scale,
@@ -18,13 +17,16 @@ import {
   Sparkles,
   ShieldCheck,
   CheckCircle2,
-  RefreshCw
+  RefreshCw,
+  Bookmark,
+  Download,
+  FolderOpen,
+  Wand2
 } from 'lucide-react';
 import {
   BuilderPart,
   BUILDER_CATEGORIES,
   BUILDER_PARTS,
-  getPartCentreComUrl,
   isPublishedVerifiedPart,
   isVerifiedNonPlaceholderImage
 } from '../data/builderCatalog.ts';
@@ -50,6 +52,7 @@ import {
   CustomPcProduct,
   resolveAssemblyPackage
 } from '../utils/pricing.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 import { useCart } from '../context/CartContext.tsx';
 
 interface PcPartPickerBuilderProps {
@@ -58,6 +61,16 @@ interface PcPartPickerBuilderProps {
 }
 
 const BUILDER_STORAGE_KEY = 'qtr_builder_draft_v2';
+const SAVED_BUILDS_STORAGE_KEY = 'qtr_saved_builds_v1';
+
+interface SavedBuildEntry {
+  id: string;
+  name: string;
+  platform: 'AMD' | 'Intel' | null;
+  partIds: Record<string, string>;
+  totalAud: number;
+  savedAt: string;
+}
 
 const ACCESSORY_CATEGORY_GROUP: BuilderPart['category'][] = [
   'accessories',
@@ -160,6 +173,37 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   const [selectedBrand, setSelectedBrand] = useState('All');
   const [priceSort, setPriceSort] = useState<'asc' | 'desc'>('asc');
   const [priceRange, setPriceRange] = useState<'all' | 'under250' | '250to600' | 'over600'>('all');
+  const [attributeFilter, setAttributeFilter] = useState<string>('All');
+
+  // AI Build Assistant & Saved Builds state
+  const [aiAssistOpen, setAiAssistOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiBudgetAUD, setAiBudgetAUD] = useState<number>(2200);
+  const [aiUseCase, setAiUseCase] = useState('Gaming');
+  const [aiAssistLoading, setAiAssistLoading] = useState(false);
+  const [aiAssistError, setAiAssistError] = useState<string | null>(null);
+  const [aiAssistExplanation, setAiAssistExplanation] = useState<string | null>(null);
+
+  const [savedBuilds, setSavedBuilds] = useState<SavedBuildEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_BUILDS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [saveBuildName, setSaveBuildName] = useState('');
+  const [savedBuildsOpen, setSavedBuildsOpen] = useState(false);
+  const [pendingSharedBuildParam, setPendingSharedBuildParam] = useState<string | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('build');
+    } catch {
+      return null;
+    }
+  });
 
   // Modals & notifications
   const [modalCustomerSupplyingCategory, setModalCustomerSupplyingCategory] = useState<{
@@ -197,13 +241,13 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   // Load strictly published, photo-verified Centre Com products
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/catalogue/published')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && isMounted) {
+    safeFetchJson('/api/catalogue/published')
+      .then(({ ok, data }) => {
+        if (ok && data?.success && isMounted) {
           const map: Record<string, any> = {};
           (data.products || []).forEach((p: any) => {
-            map[p.id] = p;
+            const key = p.productId || p.id;
+            if (key) map[key] = p;
           });
           setPublishedServerProducts(map);
         }
@@ -218,50 +262,88 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     const byId = new Map<string, BuilderPart>();
     for (const part of BUILDER_PARTS) {
       const serverItem = publishedServerProducts[part.id];
+      const { centreComUrl: _stripped, ...cleanPart } = part as any;
       if (serverItem) {
+        const srvSpecs = serverItem.specs || serverItem.specifications || {};
         byId.set(part.id, {
-          ...part,
-          price: typeof serverItem.price === 'number' ? serverItem.price : part.price,
-          centreComUrl: serverItem.centreComUrl || part.centreComUrl,
-          centreComUrlVerified: Boolean(serverItem.centreComUrlVerified),
-          image: serverItem.image || part.image,
+          ...cleanPart,
+          price: typeof serverItem.price === 'number' ? serverItem.price : typeof serverItem.priceAUD === 'number' ? serverItem.priceAUD : part.price,
+          image: serverItem.image || serverItem.imageUrl || part.image,
+          undersideImageUrl: serverItem.undersideImageUrl ?? cleanPart.undersideImageUrl ?? null,
           published: Boolean(serverItem.published),
           imageReviewStatus: serverItem.imageReviewStatus,
           imageSource: serverItem.imageSource,
           isBoxPhoto: Boolean(serverItem.isBoxPhoto),
+          socket: serverItem.socket || srvSpecs.socket || part.socket,
+          ramType: serverItem.ramType || srvSpecs.ramType || part.ramType,
+          formFactor: serverItem.formFactor || srvSpecs.formFactor || part.formFactor,
+          wattage: Number(serverItem.wattage || srvSpecs.wattage || part.wattage || 0),
+          specs: { ...(part.specs || {}), ...srvSpecs },
           priceStatus: 'current',
-          stockStatus: 'in_stock'
+          stockStatus: serverItem.stockStatus || 'in_stock'
         });
       } else {
-        byId.set(part.id, part);
+        byId.set(part.id, cleanPart as BuilderPart);
       }
     }
     for (const [id, srv] of Object.entries(publishedServerProducts)) {
       if (!byId.has(id)) {
+        const srvSpecs = srv.specs || srv.specifications || {};
         byId.set(id, {
           id,
-          name: srv.name,
-          brand: srv.brand || 'Centre Com',
+          name: srv.name || srv.model || id,
+          brand: srv.brand || srv.manufacturer || 'Centre Com',
           category: srv.category,
           platform: 'Both',
-          price: Number(srv.price || 0),
-          image: srv.image || '',
-          wattage: 0,
-          centreComUrl: srv.centreComUrl,
-          centreComUrlVerified: Boolean(srv.centreComUrlVerified),
+          price: Number(srv.price ?? srv.priceAUD ?? 0),
+          image: srv.image || srv.imageUrl || '',
+          undersideImageUrl: srv.undersideImageUrl ?? null,
+          wattage: Number(srv.wattage || srvSpecs.wattage || 0),
+          socket: srv.socket || srvSpecs.socket,
+          ramType: srv.ramType || srvSpecs.ramType,
+          formFactor: srv.formFactor || srvSpecs.formFactor,
           published: Boolean(srv.published),
           imageReviewStatus: srv.imageReviewStatus,
           imageSource: srv.imageSource,
           isBoxPhoto: Boolean(srv.isBoxPhoto),
           priceStatus: 'current',
-          stockStatus: 'in_stock',
-          specs: srv.specs || {},
-          description: `${srv.brand || ''} ${srv.name}`.trim()
+          stockStatus: srv.stockStatus || 'in_stock',
+          specs: srvSpecs,
+          description: `${srv.brand || srv.manufacturer || ''} ${srv.name || srv.model || id}`.trim()
         });
       }
     }
     return Array.from(byId.values());
   }, [publishedServerProducts]);
+
+  // Restore ?build=... shared configuration once catalog is loaded
+  useEffect(() => {
+    if (!pendingSharedBuildParam || mergedCatalogParts.length === 0) return;
+    try {
+      const jsonStr = decodeURIComponent(escape(atob(pendingSharedBuildParam)));
+      const payload = JSON.parse(jsonStr);
+      if (payload && typeof payload === 'object') {
+        const nextParts: Partial<Record<BuilderPart['category'], BuilderPart>> = {};
+        const partMap = new Map(mergedCatalogParts.map((p) => [p.id, p]));
+        Object.entries(payload.partIds || {}).forEach(([cat, partId]) => {
+          const found = partMap.get(String(partId));
+          if (found) nextParts[cat as BuilderPart['category']] = found;
+        });
+        if (Object.keys(nextParts).length > 0) {
+          setSelectedParts(nextParts);
+          if (payload.platform === 'AMD' || payload.platform === 'Intel') {
+            setPlatform(payload.platform);
+          } else if (nextParts.cpu?.platform === 'AMD' || nextParts.cpu?.platform === 'Intel') {
+            setPlatform(nextParts.cpu.platform);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed share tokens cleanly
+    } finally {
+      setPendingSharedBuildParam(null);
+    }
+  }, [pendingSharedBuildParam, mergedCatalogParts]);
 
   // Switch Category cleanly and reset category filters
   const handleSelectStepCategory = (cat: BuilderPart['category']) => {
@@ -269,6 +351,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     setSearchQuery('');
     setSelectedBrand('All');
     setPriceRange('all');
+    setAttributeFilter('All');
   };
 
   // Platform switching with compatibility check
@@ -324,14 +407,13 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       const suppliedCategories = Object.entries(customerSuppliedParts)
         .filter(([, data]) => Boolean(data))
         .map(([cat]) => cat);
-      const res = await fetch('/api/compatibility/analyze', {
+      const { ok, data, error } = await safeFetchJson('/api/compatibility/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ selectedParts, suppliedCategories })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'AI compatibility check unavailable');
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'AI compatibility check unavailable');
       }
       setAiCompatibility({
         loading: false,
@@ -569,9 +651,42 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       list = list.filter((p) => p.price > 600);
     }
 
+    if (attributeFilter !== 'All') {
+      list = list.filter((p) => {
+        if (activeCategory === 'cpu' || activeCategory === 'motherboard') {
+          if (['AM4', 'AM5', 'LGA1700', 'LGA1851'].includes(attributeFilter)) {
+            return p.socket === attributeFilter || String(p.specs?.Socket || '').includes(attributeFilter);
+          }
+          if (['ATX', 'Micro-ATX', 'Mini-ITX'].includes(attributeFilter)) {
+            return p.formFactor === attributeFilter;
+          }
+        }
+        if (activeCategory === 'ram' && ['DDR4', 'DDR5'].includes(attributeFilter)) {
+          return p.ramType === attributeFilter || String(p.specs?.Type || p.specs?.Memory || '').includes(attributeFilter);
+        }
+        if (activeCategory === 'case' && ['ATX', 'Micro-ATX', 'Mini-ITX'].includes(attributeFilter)) {
+          return p.formFactor === attributeFilter || p.supportedFormFactors?.includes(attributeFilter as any);
+        }
+        if (activeCategory === 'psu') {
+          const minW = parseInt(attributeFilter, 10) || 0;
+          return (p.wattage || 0) >= minW;
+        }
+        return true;
+      });
+    }
+
     list = [...list].sort((a, b) => (priceSort === 'asc' ? a.price - b.price : b.price - a.price));
     return list;
-  }, [activeCategory, platform, selectedParts, searchQuery, selectedBrand, priceRange, priceSort, mergedCatalogParts]);
+  }, [activeCategory, platform, selectedParts, searchQuery, selectedBrand, priceRange, attributeFilter, priceSort, mergedCatalogParts]);
+
+  const availableAttributeOptions = useMemo(() => {
+    if (activeCategory === 'cpu') return ['AM4', 'AM5', 'LGA1700', 'LGA1851'];
+    if (activeCategory === 'motherboard') return ['AM4', 'AM5', 'LGA1700', 'LGA1851', 'ATX', 'Micro-ATX'];
+    if (activeCategory === 'ram') return ['DDR4', 'DDR5'];
+    if (activeCategory === 'case') return ['ATX', 'Micro-ATX', 'Mini-ITX'];
+    if (activeCategory === 'psu') return ['650W+', '750W+', '850W+'];
+    return [];
+  }, [activeCategory]);
 
   const availableBrands = useMemo(() => {
     const all = mergedCatalogParts.filter(
@@ -691,13 +806,12 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
 
     if (purchasedParts.length > 0) {
       try {
-        const res = await fetch('/api/centrecom/recheck', {
+        const { ok, data } = await safeFetchJson('/api/centrecom/recheck', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ parts: purchasedParts })
         });
-        const data = await res.json();
-        if (data.hasChanges && Array.isArray(data.priceChanges) && data.priceChanges.length > 0) {
+        if (ok && data?.hasChanges && Array.isArray(data.priceChanges) && data.priceChanges.length > 0) {
           setRecheckPriceChanges(data.priceChanges);
           setRecheckOriginalTotal(data.originalTotal || partsSubtotal);
           setRecheckRevisedTotal(data.revisedTotal || partsSubtotal);
@@ -754,13 +868,145 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     checkPricesBeforeAction(action);
   };
 
+  const handleRunAiBuildAssist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiAssistLoading(true);
+    setAiAssistError(null);
+    try {
+      const { ok, data, error } = await safeFetchJson('/api/builder/ai-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: aiPrompt.trim() || `${aiUseCase} build around A$${aiBudgetAUD}`,
+          budgetAUD: aiBudgetAUD,
+          useCase: aiUseCase
+        })
+      });
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'AI Build Assistant could not generate a build right now.');
+      }
+      const nextParts: Partial<Record<BuilderPart['category'], BuilderPart>> = {};
+      const partMap = new Map(mergedCatalogParts.map((p) => [p.id, p]));
+      Object.entries(data.buildParts || {}).forEach(([cat, srvPart]: [string, any]) => {
+        if (!srvPart) return;
+        const local = partMap.get(srvPart.id);
+        if (local) {
+          nextParts[cat as BuilderPart['category']] = local;
+        } else {
+          const { centreComUrl: _stripped, ...cleanSrvPart } = srvPart;
+          nextParts[cat as BuilderPart['category']] = cleanSrvPart;
+        }
+      });
+      setCustomerSuppliedParts({});
+      setSelectedParts(nextParts);
+      if (nextParts.cpu?.platform === 'AMD' || nextParts.cpu?.platform === 'Intel') {
+        setPlatform(nextParts.cpu.platform);
+      } else if (nextParts.motherboard?.platform === 'AMD' || nextParts.motherboard?.platform === 'Intel') {
+        setPlatform(nextParts.motherboard.platform);
+      }
+      setAiAssistExplanation(data.explanation || 'Loaded compatible verified components into your build.');
+    } catch (err: any) {
+      setAiAssistError(err?.message || 'AI Build Assistant request failed.');
+    } finally {
+      setAiAssistLoading(false);
+    }
+  };
+
+  const handleSaveBuildSnapshot = (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = saveBuildName.trim() || `Custom ${platform || 'PC'} Build`;
+    const partIds: Record<string, string> = {};
+    Object.entries(selectedParts).forEach(([cat, p]) => {
+      if (p?.id) partIds[cat] = p.id;
+    });
+    const entry: SavedBuildEntry = {
+      id: `bld-${Date.now()}`,
+      name: label,
+      platform,
+      partIds,
+      totalAud: grandTotal,
+      savedAt: new Date().toISOString()
+    };
+    const next = [entry, ...savedBuilds].slice(0, 12);
+    setSavedBuilds(next);
+    try {
+      localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    setSaveBuildName('');
+    setSaveModalOpen(false);
+  };
+
+  const handleLoadSavedBuild = (entry: SavedBuildEntry) => {
+    const partMap = new Map(mergedCatalogParts.map((p) => [p.id, p]));
+    const restored: Partial<Record<BuilderPart['category'], BuilderPart>> = {};
+    Object.entries(entry.partIds || {}).forEach(([cat, id]) => {
+      const found = partMap.get(id);
+      if (found) restored[cat as BuilderPart['category']] = found;
+    });
+    setCustomerSuppliedParts({});
+    setSelectedParts(restored);
+    if (entry.platform) setPlatform(entry.platform);
+    setSavedBuildsOpen(false);
+  };
+
+  const handleDeleteSavedBuild = (id: string) => {
+    const next = savedBuilds.filter((b) => b.id !== id);
+    setSavedBuilds(next);
+    try {
+      localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  };
+
+  const handleExportBuildJson = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      platform,
+      attribution: 'PC components sourced from Centre Com.',
+      assemblyPackage: {
+        id: selectedAssemblyPackage.id,
+        name: selectedAssemblyPackage.name,
+        priceAUD: assemblyFee
+      },
+      partsSubtotalAUD: partsSubtotal,
+      totalAUD: grandTotal,
+      parts: Object.entries(selectedParts)
+        .filter(([, part]) => Boolean(part))
+        .map(([category, part]) => ({
+          category,
+          id: part!.id,
+          name: part!.name,
+          brand: part!.brand,
+          priceAUD: customerSuppliedParts[category as BuilderPart['category']] ? 0 : part!.price,
+          customerSupplied: Boolean(customerSuppliedParts[category as BuilderPart['category']])
+        }))
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `qtr-pc-build-${Date.now()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleShareBuild = () => {
+    const partIds: Record<string, string> = {};
+    Object.entries(selectedParts).forEach(([cat, part]) => {
+      if (part?.id) partIds[cat] = part.id;
+    });
+    let shareUrl = window.location.origin + '/builder';
+    try {
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ platform, partIds }))));
+      shareUrl = `${window.location.origin}/builder?build=${encodeURIComponent(encoded)}`;
+    } catch {}
+
     const lines = Object.entries(selectedParts)
       .filter(([_, part]) => Boolean(part))
       .map(([cat, part]) => `${cat.toUpperCase()}: ${part!.name} — ${formatAud(part!.price)}`);
     lines.push(`\nSubtotal: ${formatAud(partsSubtotal)}`);
     lines.push(`Assembly & testing: ${formatAud(assemblyFee)}`);
     lines.push(`Total: ${formatAud(grandTotal)} AUD`);
+    lines.push(`Share link: ${shareUrl}`);
     navigator.clipboard.writeText(lines.join('\n'));
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 2500);
@@ -934,6 +1180,110 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
               </div>
             </div>
 
+            {/* AI Build Assistant Card */}
+            <div className="mb-6 rounded-md border border-slate-200 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <Wand2 className="w-4 h-4 text-brand-blue shrink-0" />
+                  <div>
+                    <h3 className="font-heading text-[14px] font-bold text-navy">
+                      AI Build Assistant
+                    </h3>
+                    <p className="text-[11.5px] text-slate-500">
+                      Describe your budget &amp; games or apps — picks verified compatible QTR parts automatically.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAiAssistOpen((prev) => !prev)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-3 text-[11.5px] font-semibold text-navy hover:bg-slate-100"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-brand-blue" />
+                  <span>{aiAssistOpen ? 'Hide Assistant' : 'Open AI Assistant'}</span>
+                </button>
+              </div>
+
+              {aiAssistOpen && (
+                <form onSubmit={handleRunAiBuildAssist} className="border-t border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-[1fr_140px_170px]">
+                    <div>
+                      <label htmlFor="ai-build-prompt" className="block text-[11.5px] font-semibold text-slate-700 mb-1">
+                        What are you building for?
+                      </label>
+                      <input
+                        id="ai-build-prompt"
+                        type="text"
+                        value={aiPrompt}
+                        onChange={(e) => setAiPrompt(e.target.value)}
+                        placeholder="e.g. Quiet 1440p gaming PC for RDR2 & Fortnite under $2,300"
+                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[12.5px] text-navy focus:border-brand-blue focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-build-budget" className="block text-[11.5px] font-semibold text-slate-700 mb-1">
+                        Parts Budget (AUD)
+                      </label>
+                      <input
+                        id="ai-build-budget"
+                        type="number"
+                        min={800}
+                        max={15000}
+                        step={50}
+                        value={aiBudgetAUD}
+                        onChange={(e) => setAiBudgetAUD(Number(e.target.value) || 2000)}
+                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 font-mono text-[12.5px] text-navy focus:border-brand-blue focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-build-use" className="block text-[11.5px] font-semibold text-slate-700 mb-1">
+                        Primary Workload
+                      </label>
+                      <select
+                        id="ai-build-use"
+                        value={aiUseCase}
+                        onChange={(e) => setAiUseCase(e.target.value)}
+                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[12.5px] text-navy focus:border-brand-blue focus:outline-none"
+                      >
+                        <option value="Gaming">Gaming</option>
+                        <option value="Video Editing & Creation">Video Editing &amp; Creation</option>
+                        <option value="Workstation & Development">Workstation &amp; Development</option>
+                        <option value="Office & Everyday">Office &amp; Everyday</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {aiAssistError && (
+                    <div className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+                      {aiAssistError}
+                    </div>
+                  )}
+
+                  {aiAssistExplanation && (
+                    <div className="rounded border border-sky-200 bg-white px-3.5 py-2.5 text-[12px] text-slate-700 leading-relaxed">
+                      <span className="font-bold text-navy">Suggested build loaded: </span>
+                      {aiAssistExplanation}
+                      <span className="block mt-1 text-[11px] text-slate-500">PC components sourced from Centre Com.</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-500">
+                      Only selects published QTR inventory with verified compatibility rules.
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={aiAssistLoading}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-md bg-navy px-4 text-[12px] font-semibold text-white hover:bg-navy-800 disabled:opacity-50"
+                    >
+                      {aiAssistLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-sky-400" />}
+                      <span>{aiAssistLoading ? 'Building...' : 'Suggest Compatible Build'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+
             {/* Automated & AI-Assisted Hardware Compatibility Status */}
             {compatibilityReport.hasAnyComponent && (
               <div
@@ -965,7 +1315,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                             : 'text-emerald-800'
                         }`}
                       >
-                        {compatibilityReport.statusLabel}
+                        {compatibilityReport.displayStatusLabel}
                       </span>
                       <p className="text-[12px] text-slate-700 mt-0.5">{compatibilityReport.summary}</p>
                     </div>
@@ -1096,7 +1446,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
               </div>
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <select
                     aria-label="Filter by manufacturer"
                     value={selectedBrand}
@@ -1124,6 +1474,37 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                     <option value="250to600">A$250 – A$600</option>
                     <option value="over600">Over A$600</option>
                   </select>
+
+                  {availableAttributeOptions.length > 0 && (
+                    <select
+                      aria-label="Filter by specification"
+                      value={attributeFilter}
+                      onChange={(e) => setAttributeFilter(e.target.value)}
+                      className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-slate-700 focus:border-brand-blue focus:outline-none"
+                    >
+                      <option value="All">All specs</option>
+                      {availableAttributeOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {(searchQuery || selectedBrand !== 'All' || priceRange !== 'all' || attributeFilter !== 'All') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedBrand('All');
+                        setPriceRange('all');
+                        setAttributeFilter('All');
+                      }}
+                      className="h-8 rounded-md px-2 text-[11.5px] font-semibold text-brand-blue hover:underline"
+                    >
+                      Clear filters
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -1182,8 +1563,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                   activeParts.map((part) => {
                     const isPicked = selectedParts[part.category]?.id === part.id;
                     const isSupplied = isPicked && Boolean(customerSuppliedParts[part.category]);
-                    const isVerified = Boolean(part.centreComUrlVerified) && part.priceStatus === 'current';
-                    const centreUrl = getPartCentreComUrl(part);
+                    const isVerified = Boolean(part.published) && part.priceStatus === 'current';
                     const isComparing = compareParts.some((c) => c.id === part.id);
 
                     return (
@@ -1199,6 +1579,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                           <div className="flex items-start gap-3.5 min-w-0 flex-1">
                             <ProductImageWithPreview
                               src={part.image}
+                              undersideSrc={part.undersideImageUrl}
                               alt={part.name}
                               name={part.name}
                               category={part.category}
@@ -1264,16 +1645,9 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                                   Found Cheaper?
                                 </button>
 
-                                {centreUrl && (
-                                  <a
-                                    href={centreUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 font-semibold text-brand-blue hover:text-navy"
-                                  >
-                                    Centre Com <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                )}
+                                <span className="text-[10.5px] text-slate-400">
+                                  PC components sourced from Centre Com.
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -1334,9 +1708,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                 {compatibilityReport.status === 'RED'
                   ? 'Incompatible'
                   : isBuildComplete
-                  ? compatibilityReport.status === 'GREEN'
-                    ? 'Verified Ready'
-                    : 'Needs Verification'
+                  ? compatibilityReport.displayStatusLabel
                   : 'Incomplete build'}
               </span>
             </div>
@@ -1431,22 +1803,119 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                   <ShoppingCart className="w-4 h-4" />
                   {addedNotice ? 'Added to cart ✓' : 'Add build to cart'}
                 </button>
-                <button
-                  type="button"
-                  disabled={!compatibilityReport.hasAnyComponent}
-                  onClick={handleShareBuild}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-[12.5px] font-semibold text-navy transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  {copiedShare ? 'Copied build list!' : 'Save & share build'}
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!compatibilityReport.hasAnyComponent}
+                    onClick={handleShareBuild}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-semibold text-navy transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    {copiedShare ? 'Copied link!' : 'Share URL'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!compatibilityReport.hasAnyComponent}
+                    onClick={() => setSaveModalOpen(true)}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-semibold text-navy transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Bookmark className="w-3.5 h-3.5" />
+                    Save build
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSavedBuildsOpen((v) => !v)}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-semibold text-navy transition hover:bg-slate-50"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    Saved ({savedBuilds.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!compatibilityReport.hasAnyComponent}
+                    onClick={handleExportBuildJson}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-semibold text-navy transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export JSON
+                  </button>
+                </div>
+
+                {saveModalOpen && (
+                  <form onSubmit={handleSaveBuildSnapshot} className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <label htmlFor="save-build-name" className="block text-[11px] font-semibold text-navy">
+                      Build name
+                    </label>
+                    <input
+                      id="save-build-name"
+                      type="text"
+                      value={saveBuildName}
+                      onChange={(e) => setSaveBuildName(e.target.value)}
+                      placeholder={`Custom ${platform || 'PC'} Build`}
+                      className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSaveModalOpen(false)}
+                        className="text-[11px] font-semibold text-slate-500 hover:text-navy"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="rounded bg-navy px-3 py-1 text-[11px] font-semibold text-white hover:bg-navy-800"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {savedBuildsOpen && (
+                  <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-navy">
+                      <span>Saved builds on this device</span>
+                      <button type="button" onClick={() => setSavedBuildsOpen(false)} className="text-slate-400 hover:text-navy">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {savedBuilds.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">No saved builds yet.</p>
+                    ) : (
+                      <div className="max-h-40 space-y-1.5 overflow-y-auto">
+                        {savedBuilds.map((b) => (
+                          <div key={b.id} className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => handleLoadSavedBuild(b)}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <div className="truncate font-semibold text-navy hover:text-brand-blue">{b.name}</div>
+                              <div className="text-[10px] text-slate-500">
+                                {Object.keys(b.partIds || {}).length} parts · {formatAud(b.totalAud || 0)}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSavedBuild(b.id)}
+                              aria-label={`Delete ${b.name}`}
+                              className="text-slate-400 hover:text-rose-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
           <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
-            Compatibility checks appear as you select parts. We only show a check as compatible when the technical data
-            for both parts is recorded.
+            PC components sourced from Centre Com. Compatibility checks appear as you select parts when technical data for both parts is recorded.
           </p>
         </aside>
       </div>

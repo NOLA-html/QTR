@@ -24,6 +24,7 @@ import {
 } from '../../server/orderLogic.ts';
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
 import { formatAud } from '../utils/pricing.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface AdminOrderOperationsModalProps {
   order: any | null;
@@ -115,7 +116,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
     setErrorMsg(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/stage`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/orders/${encodeURIComponent(order.id)}/stage`, {
         method: 'PUT',
         headers,
         body: JSON.stringify({
@@ -132,8 +133,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
               : undefined
         })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to update stage');
+      if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to update stage');
       notifyToast(`Stage updated to "${stage}" (${paymentStatus})${data.triggeredNotification ? ' + customer notified.' : '.'}`);
       onOrderUpdated();
     } catch (err: any) {
@@ -148,13 +148,12 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
     setErrorMsg(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/parts`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/orders/${encodeURIComponent(order.id)}/parts`, {
         method: 'PUT',
         headers,
         body: JSON.stringify({ partsList })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save parts');
+      if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to save parts');
       notifyToast('Parts procurement & tracking saved.');
       onOrderUpdated();
     } catch (err: any) {
@@ -170,13 +169,12 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
     setErrorMsg(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/testing`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/orders/${encodeURIComponent(order.id)}/testing`, {
         method: 'PUT',
         headers,
         body: JSON.stringify({ orderTests: tests })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save testing log');
+      if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to save testing log');
       notifyToast('Testing checklist & FPS benchmark results saved.');
       onOrderUpdated();
     } catch (err: any) {
@@ -192,7 +190,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
     setErrorMsg(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/notify`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/orders/${encodeURIComponent(order.id)}/notify`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -203,8 +201,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
           sentBy: confirmedBy
         })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to log notification');
+      if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to log notification');
       notifyToast(`Customer notification "${data.notification.title}" logged.`);
       setAllowResend(false);
       onOrderUpdated();

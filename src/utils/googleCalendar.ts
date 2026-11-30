@@ -1,4 +1,5 @@
 import { getAccessToken } from './googleAuth.ts';
+import { safeFetchJson } from './safeFetch.ts';
 
 export interface CalendarEventItem {
   id: string;
@@ -35,20 +36,18 @@ export async function listCalendarEvents(maxResults = 25): Promise<CalendarEvent
   url.searchParams.set('orderBy', 'startTime');
   url.searchParams.set('maxResults', maxResults.toString());
 
-  const res = await fetch(url.toString(), {
+  const { ok, data, status, error } = await safeFetchJson<any>(url.toString(), {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json'
     }
   });
 
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData?.error?.message || `Failed to fetch Google Calendar events (${res.status})`);
+  if (!ok) {
+    throw new Error(data?.error?.message || error || `Failed to fetch Google Calendar events (${status})`);
   }
 
-  const data = await res.json();
-  return (data.items || []) as CalendarEventItem[];
+  return (data?.items || []) as CalendarEventItem[];
 }
 
 /**
@@ -87,22 +86,24 @@ export async function createCalendarEvent(params: {
     }
   };
 
-  const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json'
-    },
-    body: JSON.stringify(body)
-  });
+  const { ok, data, status, error } = await safeFetchJson<any>(
+    'https://www.googleapis.com/calendar/v3/calendars/primary/events',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify(body)
+    }
+  );
 
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData?.error?.message || `Failed to create calendar event (${res.status})`);
+  if (!ok || !data) {
+    throw new Error(data?.error?.message || error || `Failed to create calendar event (${status})`);
   }
 
-  return await res.json();
+  return data as CalendarEventItem;
 }
 
 /**
@@ -114,7 +115,7 @@ export async function deleteCalendarEvent(eventId: string): Promise<boolean> {
     throw new Error('Please sign in with Google to modify your calendar');
   }
 
-  const res = await fetch(
+  const { ok, data, status, error } = await safeFetchJson<any>(
     `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`,
     {
       method: 'DELETE',
@@ -125,9 +126,8 @@ export async function deleteCalendarEvent(eventId: string): Promise<boolean> {
     }
   );
 
-  if (!res.ok && res.status !== 204 && res.status !== 410) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData?.error?.message || `Failed to remove event (${res.status})`);
+  if (!ok && status !== 204 && status !== 410) {
+    throw new Error(data?.error?.message || error || `Failed to remove event (${status})`);
   }
 
   return true;

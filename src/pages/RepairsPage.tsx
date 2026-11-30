@@ -8,9 +8,15 @@ import {
   Upload,
   CheckCircle2,
   AlertCircle,
-  Loader2
+  Loader2,
+  Copy,
+  X,
+  Sparkles,
+  MessageSquare,
+  Mail
 } from 'lucide-react';
 import { AddToCalendarButton } from '../components/AddToCalendarButton.tsx';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface RepairsPageProps {
   scrollToId?: string;
@@ -99,13 +105,31 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
   const [operatingSystem, setOperatingSystem] = useState('');
   const [serviceRequired, setServiceRequired] = useState(initialCategory || '');
   const [serviceSpeed, setServiceSpeed] = useState<'Regular' | 'Express'>('Regular');
+  const [turnsOn, setTurnsOn] = useState<'Yes' | 'No' | 'Intermittent'>('Yes');
+  const [preferredContactMethod, setPreferredContactMethod] = useState<'Email' | 'Phone' | 'SMS'>('Email');
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [issueDescription, setIssueDescription] = useState('');
+  const [aiQuestions, setAiQuestions] = useState<string[]>([]);
+  const [aiAnswers, setAiAnswers] = useState<Record<number, string>>({});
+  const [aiQuestionsLoading, setAiQuestionsLoading] = useState(false);
+  const [aiQuestionsError, setAiQuestionsError] = useState<string | null>(null);
+  const [aiUsedModel, setAiUsedModel] = useState<boolean | null>(null);
   const [attachedFileName, setAttachedFileName] = useState('');
+  const [attachedFilePayload, setAttachedFilePayload] = useState<{
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    dataUrl: string;
+  } | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [agreedDisclaimer, setAgreedDisclaimer] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [submittedToken, setSubmittedToken] = useState<string | null>(null);
+  const [submittedTrackingPath, setSubmittedTrackingPath] = useState<string | null>(null);
+  const [copiedTrackLink, setCopiedTrackLink] = useState(false);
   const [submittedSummary, setSubmittedSummary] = useState<any | null>(null);
 
   useEffect(() => {
@@ -122,6 +146,82 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
       }
     }
   }, [scrollToId]);
+
+  const handleAttachmentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setAttachmentError(null);
+    const file = e.target.files?.[0];
+    if (!file) {
+      setAttachedFileName('');
+      setAttachedFilePayload(null);
+      return;
+    }
+    const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
+    if (!allowedTypes.includes(file.type.toLowerCase())) {
+      setAttachmentError('Unsupported file format. Please attach a JPG, PNG, or PDF file.');
+      setAttachedFileName('');
+      setAttachedFilePayload(null);
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setAttachmentError('File is too large. Fault attachment must be 8 MB or smaller.');
+      setAttachedFileName('');
+      setAttachedFilePayload(null);
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setAttachedFileName(file.name);
+        setAttachedFilePayload({
+          fileName: file.name,
+          mimeType: file.type.toLowerCase(),
+          sizeBytes: file.size,
+          dataUrl: reader.result
+        });
+      }
+    };
+    reader.onerror = () => {
+      setAttachmentError('Could not read the selected file. Please try another file.');
+      setAttachedFileName('');
+      setAttachedFilePayload(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFetchAiQuestions = async () => {
+    setAiQuestionsError(null);
+    if (!deviceType && !serviceRequired && !issueDescription.trim()) {
+      setAiQuestionsError('Select a device type or describe the issue first to generate diagnostic questions.');
+      return;
+    }
+    setAiQuestionsLoading(true);
+    try {
+      const { ok, data, error: fetchErr } = await safeFetchJson('/api/repairs/ai-questions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceType: deviceType || 'Desktop PC',
+          manufacturerAndModel: model.trim() || 'Not specified',
+          repairCategory: serviceRequired || 'Diagnostics',
+          problemDescription: issueDescription.trim(),
+          turnsOn
+        })
+      });
+      if (!ok || !data?.success || !Array.isArray(data.questions)) {
+        throw new Error(fetchErr || data?.error || 'Could not generate diagnostic questions.');
+      }
+      setAiQuestions(data.questions);
+      setAiUsedModel(Boolean(data.usedAi));
+      setAiAnswers({});
+    } catch (err: any) {
+      setAiQuestionsError(err?.message || 'Could not load follow-up questions.');
+    } finally {
+      setAiQuestionsLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,14 +251,28 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
       setError("Please describe what's happening with the machine.");
       return;
     }
+    if (attachmentError) {
+      setError(attachmentError);
+      return;
+    }
     if (!agreedDisclaimer) {
       setError('Please confirm you understand repairs and diagnoses are quoted before work begins.');
       return;
     }
 
+    const answeredFollowUps = aiQuestions
+      .map((q, idx) => ({ q, a: (aiAnswers[idx] || '').trim() }))
+      .filter((item) => item.a.length > 0)
+      .map((item) => `Q: ${item.q}\nA: ${item.a}`)
+      .join('\n\n');
+
+    const combinedDescription = answeredFollowUps
+      ? `${issueDescription.trim()}\n\n--- Diagnostic Follow-Up Answers ---\n${answeredFollowUps}`
+      : issueDescription.trim();
+
     setSubmitting(true);
     try {
-      const res = await fetch('/api/repairs', {
+      const { ok, data, error: fetchErr } = await safeFetchJson('/api/repairs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -169,26 +283,43 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
           manufacturerAndModel: model.trim() || 'Not specified',
           operatingSystem: operatingSystem || 'Not sure',
           repairCategory: serviceRequired,
-          problemDescription: issueDescription.trim(),
+          problemDescription: combinedDescription,
           serviceSpeed,
-          turnsOn: 'Yes',
+          turnsOn,
+          preferredContactMethod,
+          smsOptIn,
           importantDataAffected: 'Not sure',
-          additionalNotes: attachedFileName ? `Photo attached: ${attachedFileName}` : undefined
+          additionalNotes: attachedFileName ? `Photo attached: ${attachedFileName}` : undefined,
+          attachment: attachedFilePayload || undefined
         })
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Could not submit repair request.');
+      if (!ok || !data?.success) {
+        throw new Error(fetchErr || data?.error || 'Could not submit repair request.');
       }
 
       setSubmittedRef(data.referenceNumber);
+      setSubmittedToken(data.trackingToken || null);
+      setSubmittedTrackingPath(
+        data.trackingPath ||
+          (data.trackingToken
+            ? `/track?ref=${encodeURIComponent(data.referenceNumber)}&token=${encodeURIComponent(data.trackingToken)}`
+            : `/track?ref=${encodeURIComponent(data.referenceNumber)}`)
+      );
       setSubmittedSummary({
         referenceNumber: data.referenceNumber,
+        trackingToken: data.trackingToken || null,
         deviceType,
         serviceRequired,
-        serviceSpeed,
-        model: model.trim() || 'Not specified'
+        serviceSpeed: data.serviceSpeed || serviceSpeed,
+        estimatedTurnaround: data.estimatedTurnaround || null,
+        preferredContactMethod,
+        confirmationEmailStatus: data.confirmationEmailStatus || 'pending_dispatch',
+        confirmationEmailSubject: data.confirmationEmailSubject || null,
+        smsStatus: data.smsStatus || 'not_requested',
+        smsMessage: data.smsMessage || null,
+        model: model.trim() || 'Not specified',
+        attachmentFileName: attachedFilePayload?.fileName || null
       });
     } catch (err: any) {
       setError(err.message || 'Submission failed. Please try again.');
@@ -354,6 +485,61 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                     </div>
                     <div>
                       <strong>Turnaround speed:</strong> {submittedSummary.serviceSpeed}
+                      {submittedSummary.estimatedTurnaround ? ` (${submittedSummary.estimatedTurnaround})` : ''}
+                    </div>
+                    <div>
+                      <strong>Preferred contact:</strong> {submittedSummary.preferredContactMethod}
+                    </div>
+                    <div className="flex items-start gap-1.5 pt-1 text-[12px]">
+                      <Mail className="w-3.5 h-3.5 text-brand-blue shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Confirmation email:</strong>{' '}
+                        {submittedSummary.confirmationEmailStatus === 'sent'
+                          ? 'Sent'
+                          : 'Queued for technician Gmail dispatch'}
+                      </span>
+                    </div>
+                    {submittedSummary.smsMessage && (
+                      <div className="flex items-start gap-1.5 text-[12px]">
+                        <MessageSquare className="w-3.5 h-3.5 text-brand-blue shrink-0 mt-0.5" />
+                        <span>
+                          <strong>SMS updates:</strong> {submittedSummary.smsMessage}
+                        </span>
+                      </div>
+                    )}
+                    {submittedSummary.attachmentFileName && (
+                      <div>
+                        <strong>Fault attachment saved:</strong> {submittedSummary.attachmentFileName}
+                      </div>
+                    )}
+                    {submittedToken && (
+                      <div className="pt-1 border-t border-slate-200 mt-1">
+                        <strong>Private tracking token:</strong>{' '}
+                        <span className="font-mono font-bold text-navy">{submittedToken}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {submittedTrackingPath && (
+                  <div className="rounded-md border border-sky-200 bg-sky-50/70 p-3.5 text-[12px] space-y-2">
+                    <div className="font-semibold text-navy">Direct private tracking link</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <code className="truncate font-mono text-[11.5px] text-slate-700">
+                        {`${window.location.origin}${submittedTrackingPath}`}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(`${window.location.origin}${submittedTrackingPath}`);
+                          setCopiedTrackLink(true);
+                          setTimeout(() => setCopiedTrackLink(false), 2500);
+                        }}
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-navy hover:bg-slate-50"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedTrackLink ? 'Copied!' : 'Copy link'}</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -361,7 +547,12 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => onNavigateToTrack?.(submittedRef)}
+                    onClick={() => {
+                      if (submittedTrackingPath) {
+                        window.history.pushState({}, '', submittedTrackingPath);
+                      }
+                      onNavigateToTrack?.(submittedRef);
+                    }}
                     className="inline-flex h-11 items-center gap-2 rounded-md bg-navy px-5 text-[13px] font-semibold text-white hover:bg-navy-800"
                   >
                     Track this repair <ArrowRight className="w-4 h-4" />
@@ -523,10 +714,75 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                     </select>
                   </div>
 
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <label htmlFor="r-issue" className="text-[12.5px] font-semibold text-slate-700">
-                      What's happening? <span className="text-rose-600">*</span>
+                  <div className="space-y-1.5">
+                    <label htmlFor="r-turnson" className="text-[12.5px] font-semibold text-slate-700">
+                      Does the device power on?
                     </label>
+                    <select
+                      id="r-turnson"
+                      value={turnsOn}
+                      onChange={(e) => setTurnsOn(e.target.value as 'Yes' | 'No' | 'Intermittent')}
+                      className="flex h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-[13.5px] text-navy focus:border-brand-blue focus:outline-none"
+                    >
+                      <option value="Yes">Yes, powers on</option>
+                      <option value="Intermittent">Intermittent / shuts off</option>
+                      <option value="No">No power at all</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="r-contact-method" className="text-[12.5px] font-semibold text-slate-700">
+                      Preferred contact method
+                    </label>
+                    <select
+                      id="r-contact-method"
+                      value={preferredContactMethod}
+                      onChange={(e) => {
+                        const val = e.target.value as 'Email' | 'Phone' | 'SMS';
+                        setPreferredContactMethod(val);
+                        if (val === 'SMS') setSmsOptIn(true);
+                      }}
+                      className="flex h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-[13.5px] text-navy focus:border-brand-blue focus:outline-none"
+                    >
+                      <option value="Email">Email</option>
+                      <option value="Phone">Phone call</option>
+                      <option value="SMS">SMS text message (when enabled)</option>
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[12px] text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={smsOptIn}
+                        onChange={(e) => setSmsOptIn(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-sky-500"
+                      />
+                      <span>
+                        Optional: also send SMS repair updates when enabled (email updates always remain active; reply <strong>STOP</strong> at any time to opt out).
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="r-issue" className="text-[12.5px] font-semibold text-slate-700">
+                        What's happening? <span className="text-rose-600">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleFetchAiQuestions}
+                        disabled={aiQuestionsLoading}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-brand-blue/40 bg-sky-50 px-3 text-[11.5px] font-semibold text-brand-blue hover:bg-sky-100 disabled:opacity-50"
+                      >
+                        {aiQuestionsLoading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        <span>{aiQuestionsLoading ? 'Generating questions...' : 'Get AI Diagnostic Questions'}</span>
+                      </button>
+                    </div>
                     <textarea
                       id="r-issue"
                       rows={5}
@@ -537,6 +793,46 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                       className="flex w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-[13.5px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
                     />
                     <p className="text-right text-[11px] text-slate-500">{issueDescription.length}/2000</p>
+
+                    {aiQuestionsError && (
+                      <p className="text-[12px] text-rose-600">{aiQuestionsError}</p>
+                    )}
+
+                    {aiQuestions.length > 0 && (
+                      <div className="mt-2 rounded-md border border-sky-200 bg-sky-50/60 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11.5px] font-bold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-brand-blue" />
+                            Optional Diagnostic Follow-Ups
+                          </span>
+                          <span className="text-[10.5px] text-slate-500">
+                            {aiUsedModel ? 'Tailored to your fault' : 'Standard intake checklist'}
+                          </span>
+                        </div>
+                        <div className="space-y-2.5">
+                          {aiQuestions.map((q, idx) => (
+                            <div key={idx} className="space-y-1">
+                              <label
+                                htmlFor={`ai-q-${idx}`}
+                                className="block text-[12px] font-medium text-navy"
+                              >
+                                {idx + 1}. {q}
+                              </label>
+                              <input
+                                id={`ai-q-${idx}`}
+                                type="text"
+                                value={aiAnswers[idx] || ''}
+                                onChange={(e) =>
+                                  setAiAnswers((prev) => ({ ...prev, [idx]: e.target.value }))
+                                }
+                                placeholder="Optional answer..."
+                                className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-[12.5px] text-navy focus:border-brand-blue focus:outline-none"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1.5 sm:col-span-2">
@@ -554,13 +850,29 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                       <span className="min-w-0 truncate text-[12px] text-slate-500">
                         {attachedFileName || 'JPG, PNG or PDF up to 8 MB — stored privately'}
                       </span>
+                      {attachedFileName && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttachedFileName('');
+                            setAttachedFilePayload(null);
+                            setAttachmentError(null);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-rose-600 hover:underline"
+                        >
+                          <X className="w-3.5 h-3.5" /> Remove
+                        </button>
+                      )}
                     </div>
+                    {attachmentError && (
+                      <p className="text-[12px] font-semibold text-rose-600">{attachmentError}</p>
+                    )}
                     <input
                       id="r-file"
                       type="file"
                       accept="image/jpeg,image/png,application/pdf"
                       className="hidden"
-                      onChange={(e) => setAttachedFileName(e.target.files?.[0]?.name || '')}
+                      onChange={handleAttachmentChange}
                     />
                   </div>
                 </div>

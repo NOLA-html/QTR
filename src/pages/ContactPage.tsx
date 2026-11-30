@@ -11,6 +11,7 @@ import {
   Copy,
   Check
 } from 'lucide-react';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface ContactPageProps {
   onNavigate?: (page: string, params?: Record<string, string>) => void;
@@ -51,7 +52,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
     setError(null);
 
     try {
-      const res = await fetch('/api/contact', {
+      const result = await safeFetchJson('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -63,9 +64,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
         })
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to submit message.');
+      if (!result.ok || !result.data?.success) {
+        throw new Error(result.error || result.data?.error || 'Failed to submit message.');
       }
 
       setSuccess(true);

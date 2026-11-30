@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Request, Response, NextFunction } from 'express';
+import { appendSecurityLog } from './db.ts';
 
 const DEFAULT_ADMIN_EMAIL = 'n10a.yt@gmail.com';
 const GOOGLE_X509_CERTS_URL =
@@ -233,6 +234,13 @@ export async function verifyAdmin(req: Request, res: Response, next: NextFunctio
   try {
     const result = await checkAdminAuth(req);
     if (!result.valid) {
+      appendSecurityLog({
+        actorEmail: result.email || 'anonymous',
+        action: `${req.method} ${req.path}`,
+        target: 'admin_api',
+        outcome: 'denied',
+        detail: result.error || 'Unauthorized'
+      });
       res.status(result.status).json({
         success: false,
         error: result.error || 'Unauthorized'
@@ -246,6 +254,13 @@ export async function verifyAdmin(req: Request, res: Response, next: NextFunctio
     next();
   } catch (err: any) {
     console.error('Admin token verification error:', err);
+    appendSecurityLog({
+      actorEmail: 'anonymous',
+      action: `${req.method} ${req.path}`,
+      target: 'admin_api',
+      outcome: 'error',
+      detail: err?.message || 'Token verification error'
+    });
     res.status(401).json({
       success: false,
       error: 'Failed to verify Google authentication session. Please sign in again.'

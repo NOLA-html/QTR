@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   CustomPcProduct,
+  THREE_CUSTOM_PCS,
   getCustomPcById,
   DEFAULT_SHIPPING_CONFIG,
   DEFAULT_ASSEMBLY_PACKAGES,
@@ -10,6 +11,7 @@ import {
   normalizeAssemblyPackageId
 } from '../utils/pricing.ts';
 import { BuilderPart } from '../data/builderCatalog.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 export interface CartItem {
   pc: CustomPcProduct;
@@ -30,10 +32,11 @@ interface CartContextType {
   deliveryMethodId: 'pickup' | 'normal' | 'express';
   shippingConfig: ShippingConfig;
   assemblyPackages: AssemblyPackage[];
+  prebuiltsCatalog: CustomPcProduct[];
   isCartOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
-  addToCart: (pcId: string, buildServiceId?: string, openDrawer?: boolean) => void;
+  addToCart: (pcOrId: string | CustomPcProduct, buildServiceId?: string, openDrawer?: boolean) => void;
   updatePcQuantity: (quantity: number) => void;
   removeFromCart: () => void;
   addComponentToCart: (part: BuilderPart, quantity?: number) => void;
@@ -50,6 +53,7 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const STORAGE_KEY_PC = 'qtr_cart_pc_id';
+const STORAGE_KEY_PC_SNAPSHOT = 'qtr_cart_pc_snapshot';
 const STORAGE_KEY_PC_QTY = 'qtr_cart_pc_qty';
 const STORAGE_KEY_BUILD = 'qtr_cart_build_id';
 const STORAGE_KEY_DELIVERY = 'qtr_cart_delivery_id';
@@ -63,6 +67,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return null;
     }
   });
+
+  const [pcSnapshot, setPcSnapshot] = useState<CustomPcProduct | null>(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY_PC_SNAPSHOT);
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [prebuiltsCatalog, setPrebuiltsCatalog] = useState<CustomPcProduct[]>(THREE_CUSTOM_PCS);
 
   const [pcQuantity, setPcQuantity] = useState<number>(() => {
     try {
@@ -106,36 +121,28 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   const refreshShippingConfig = async () => {
-    try {
-      const res = await fetch('/api/config/shipping');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.config) {
-          setShippingConfig(data.config);
-        }
-      }
-    } catch (err) {
-      console.warn('Could not load shipping config from server, using defaults', err);
+    const res = await safeFetchJson('/api/config/shipping');
+    if (res.ok && res.data?.success && res.data.config) {
+      setShippingConfig(res.data.config);
     }
   };
 
   const refreshAssemblyPackages = async () => {
-    try {
-      const res = await fetch('/api/config/assembly-packages');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.packages) && data.packages.length > 0) {
-          setAssemblyPackages(data.packages);
-        }
-      }
-    } catch (err) {
-      console.warn('Could not load assembly packages from server, using defaults', err);
+    const res = await safeFetchJson('/api/config/assembly-packages');
+    if (res.ok && res.data?.success && Array.isArray(res.data.packages) && res.data.packages.length > 0) {
+      setAssemblyPackages(res.data.packages);
     }
   };
 
   useEffect(() => {
     refreshShippingConfig();
     refreshAssemblyPackages();
+    safeFetchJson('/api/prebuilts').then((res) => {
+      const list = res.data?.products || res.data?.prebuilts;
+      if (res.ok && res.data?.success && Array.isArray(list) && list.length > 0) {
+        setPrebuiltsCatalog(list);
+      }
+    });
   }, []);
 
   const persistComponents = (items: ComponentCartItem[]) => {
@@ -145,13 +152,31 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
   };
 
-  const addToCart = (newPcId: string, preferredBuildService: string = 'minimum', openDrawer = false) => {
+  const addToCart = (
+    pcOrId: string | CustomPcProduct,
+    preferredBuildService: string = 'minimum',
+    openDrawer = false
+  ) => {
     const normalizedService = normalizeAssemblyPackageId(preferredBuildService);
-    setPcId(newPcId);
+    const resolvedId = typeof pcOrId === 'string' ? pcOrId : pcOrId.id;
+    const resolvedObj =
+      typeof pcOrId === 'string'
+        ? prebuiltsCatalog.find((p) => p.id.toLowerCase() === resolvedId.toLowerCase()) ||
+          getCustomPcById(resolvedId) ||
+          null
+        : pcOrId;
+
+    setPcId(resolvedId);
+    setPcSnapshot(resolvedObj);
     setPcQuantity(1);
     setBuildServiceId(normalizedService);
     try {
-      localStorage.setItem(STORAGE_KEY_PC, newPcId);
+      localStorage.setItem(STORAGE_KEY_PC, resolvedId);
+      if (resolvedObj) {
+        localStorage.setItem(STORAGE_KEY_PC_SNAPSHOT, JSON.stringify(resolvedObj));
+      } else {
+        localStorage.removeItem(STORAGE_KEY_PC_SNAPSHOT);
+      }
       localStorage.setItem(STORAGE_KEY_PC_QTY, '1');
       localStorage.setItem(STORAGE_KEY_BUILD, normalizedService);
     } catch {}
@@ -171,9 +196,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const removeFromCart = () => {
     setPcId(null);
+    setPcSnapshot(null);
     setPcQuantity(1);
     try {
       localStorage.removeItem(STORAGE_KEY_PC);
+      localStorage.removeItem(STORAGE_KEY_PC_SNAPSHOT);
       localStorage.removeItem(STORAGE_KEY_PC_QTY);
       localStorage.removeItem(STORAGE_KEY_BUILD);
     } catch {}
@@ -222,7 +249,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
   };
 
-  const selectedPc = pcId ? getCustomPcById(pcId) : null;
+  const selectedPc: CustomPcProduct | null = pcId
+    ? prebuiltsCatalog.find((p) => p.id.toLowerCase() === pcId.toLowerCase()) ||
+      getCustomPcById(pcId) ||
+      (pcSnapshot && pcSnapshot.id === pcId ? pcSnapshot : null)
+    : null;
 
   const cartItem: CartItem | null = selectedPc
     ? {
@@ -249,6 +280,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deliveryMethodId,
         shippingConfig,
         assemblyPackages,
+        prebuiltsCatalog,
         isCartOpen,
         openCart: () => setIsCartOpen(true),
         closeCart: () => setIsCartOpen(false),

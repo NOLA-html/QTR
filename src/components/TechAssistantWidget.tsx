@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   RotateCcw
 } from 'lucide-react';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface TechAssistantWidgetProps {
   onNavigateToService?: (tab: 'repair' | 'upgrade', category?: string) => void;
@@ -57,7 +58,7 @@ export const TechAssistantWidget: React.FC<TechAssistantWidgetProps> = ({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/assistant/chat', {
+      const { ok, data } = await safeFetchJson<any>('/api/assistant/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -66,8 +67,7 @@ export const TechAssistantWidget: React.FC<TechAssistantWidgetProps> = ({
         })
       });
 
-      const data = await res.json();
-      if (data.success && data.reply) {
+      if (ok && data?.success && data.reply) {
         setMessages((prev) => [...prev, { role: 'model', text: data.reply }]);
       } else {
         setMessages((prev) => [

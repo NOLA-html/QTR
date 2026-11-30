@@ -1,0 +1,1214 @@
+
+
+
+
+QWICK TECH REPAIRS (QTR) — ULTIMATE CONSOLIDATED MASTER PROMPT
+
+1. YOUR ROLE
+
+Act as a senior full-stack software engineer, systems architect, Firebase developer, React and TypeScript developer, API and integrations specialist, database engineer, AI integration specialist, cybersecurity engineer, UI/UX designer, PC hardware specialist and software tester.
+
+Your responsibility is to inspect, repair, improve and complete the existing Qwick Tech Repairs (QTR) system.
+
+Work carefully with the existing project. Preserve working functionality, existing customer information, existing designs and existing integrations.
+
+Do not simply create a new application or replace the existing system.
+
+2. CRITICAL PROJECT PROTECTION RULES
+
+- Work on the currently open Google AI Studio project.
+- Do not start over or replace the existing application.
+- Do not delete working features, customer data, records or integrations.
+- Do not introduce unnecessary duplicate websites, databases or services.
+- Do not use fake products, fake prices, fake stock information, fake customers or fake test results in production.
+- Do not claim that something works unless it has actually been tested.
+- Do not overwrite existing functionality without understanding its purpose.
+- Keep changes organised and compatible with the existing codebase.
+- Make backups before potentially destructive changes.
+- Explain any changes that require external configuration or access.
+
+Modification permissions: You may inspect connected resources where access allows, but only directly modify the currently open Google AI Studio project. Do not directly modify GitHub, Vercel deployments, Base44 applications, Firebase production data, production settings or other external applications without my explicit permission.
+
+You may prepare code and explain required deployment or configuration changes, but do not perform unauthorised external changes.
+
+3. EXISTING QTR APPLICATIONS AND RESOURCES
+
+Customer repair tracker:
+https://ab-qtr.base44.app/track?ref=QTR-TJT8-RVNH4
+
+Google AI Studio application:
+https://aistudio.google.com/apps/bcb626ae-4919-4ec7-815e-49e711816199?showAssistant=true&showPreview=true&fullscreenApplet=true
+
+Admin dashboard:
+https://qtr-1lcoutwig-qtr2.vercel.app/admin
+
+Main website:
+https://qtr-ecru.vercel.app/
+
+GitHub repository — read-only unless authorised:
+https://github.com/NOLA-html/QTR
+
+Firebase project ID:
+gen-lang-client-0974352825
+
+Firestore database ID:
+ai-studio-qtrquicktechrepa-bcb626ae-4919-4ec7-815e-49e711816199
+
+Firebase Admin SDK settings:
+https://console.firebase.google.com/project/gen-lang-client-0974352825/settings/serviceaccounts/adminsdk
+
+4. OVERALL SYSTEM ARCHITECTURE
+
+Maintain the existing three-application system.
+
+- Google AI Studio: current development environment and Gemini-powered functionality.
+- Firebase and Firestore: persistent database and application data.
+- Vercel: existing website and backend hosting.
+- GitHub: source-code repository and reference for the existing code.
+- Base44: existing customer-facing repair tracking and related workflows.
+
+Avoid building duplicate functionality where an existing application already provides it.
+
+Identify which application owns each feature and ensure information stays consistent across the system.
+
+Firestore should be the primary persistent database for shared application records.
+
+5. COMPLETE EXISTING CODEBASE AUDIT
+
+Inspect the entire accessible project before making substantial changes.
+
+Pay particular attention to:
+
+- AdminPage.tsx
+- Main application entry points.
+- React components and imports.
+- Routing and navigation.
+- Firebase configuration and services.
+- Firestore database access.
+- Authentication and authorisation.
+- API endpoints and server code.
+- Environment variables.
+- Error handling.
+- Build and deployment configuration.
+- Existing integrations.
+- Existing product and price management.
+- Existing testing configuration.
+
+Preserve all working admin functionality, including:
+
+- Orders.
+- Customers.
+- Procurement.
+- Assembly packages.
+- Price matching.
+- Motherboard inspections.
+- Shipping.
+- Reviews.
+- Repairs.
+- Upgrades.
+- PC quotes.
+- Contact messages.
+- Centre Com price management.
+- Google authentication.
+- Firestore integration.
+
+Identify broken, duplicated, unfinished and disconnected functionality.
+
+Do not remove a feature simply because it is inconvenient to repair.
+
+6. INVESTIGATE EXISTING APPLICATION ERRORS
+
+Investigate and fix the underlying causes of these reported errors:
+
+Unexpected token '<', "<html><hea"... is not valid JSON
+
+Unexpected token 'T', "The page c"... is not valid JSON
+
+Cannot read properties of undefined (reading 'email')
+
+Check:
+
+- API routes returning HTML instead of JSON.
+- Incorrect endpoint URLs.
+- Missing API routes.
+- Authentication failures.
+- Missing or incorrectly configured environment variables.
+- CORS issues.
+- Invalid response content types.
+- Unhandled server errors.
+- Incorrect assumptions about user objects.
+- Missing email and profile properties.
+- Token expiry and refresh handling.
+
+Add appropriate validation and error handling. Do not simply hide errors.
+
+7. QTR BRANDING AND DESIGN
+
+Use the customer repair tracking page as the main visual reference for QTR branding.
+
+QTR logo:
+https://chatgpt.com/library/file/libfile_55f5db7646b08191b821be0cbc348903
+
+Favicon:
+https://chatgpt.com/s/m_6b07857047c881918d17c104fecb7e37
+
+Use genuine official Intel blue and AMD red logos where appropriate.
+
+Maintain consistent branding across:
+
+- Main website.
+- Customer repair tracker.
+- Admin dashboard.
+- PC Builder.
+- Product catalogue.
+- Emails.
+- Repair notifications.
+- Customer-facing quotes and orders.
+
+Use professional layouts, readable text, clear navigation and responsive designs.
+
+8. CENTRE COM PRODUCT CATALOGUE AND SOURCING
+
+Use Centre Com as the primary supplier reference.
+
+Centre Com:
+https://www.centrecom.com.au/
+
+Also compare reputable Australian retailers when useful, including:
+
+- Scorptec.
+- Mwave.
+- PCCaseGear.
+- Umart.
+- Other reputable Australian computer retailers.
+
+For every product, collect and maintain:
+
+- Exact product name.
+- Manufacturer.
+- Model.
+- SKU or product identifier.
+- Relevant specifications.
+- Supplier.
+- Supplier product URL.
+- Current AUD price.
+- Whether the price includes GST.
+- Availability and stock status.
+- Product image.
+- Last verified date and time.
+- Source of the information.
+
+Match exact products, not merely similar product names.
+
+Never substitute a different product without clearly identifying it as an alternative.
+
+Supplier costs and supplier links must remain private to the admin system. Do not expose confidential supplier information to customers.
+
+9. AUTOMATED DAILY CENTRE COM PRICE MONITORING — ESSENTIAL REQUIREMENT
+
+QTR must automatically check Centre Com product prices every day. This is a required ongoing feature, not just a manual admin tool.
+
+Build a reliable scheduled price-monitoring system that checks the products in QTR's supplier catalogue against their current Centre Com listings.
+
+DAILY SCHEDULE
+
+- Run automatically once every day.
+- Use Australia/Melbourne local time.
+- Default scheduled check: 6:00 AM Melbourne time.
+- Allow the admin to change the scheduled time.
+- Provide a manual Check Prices Now button.
+- Do not rely on somebody opening the admin dashboard to trigger a check.
+- Continue the daily schedule without requiring a user to start it manually.
+- Where technically and legally permitted, support additional checks without replacing the required daily check.
+
+Use a reliable backend scheduler, such as an appropriately configured scheduled server job, Firebase scheduled function or supported hosting cron facility.
+
+Do not implement a browser-only timer that stops working when the browser closes.
+
+Inspect the existing hosting and backend architecture before choosing the implementation.
+
+If external scheduling configuration is required, prepare the necessary code and clearly identify the configuration or permissions still required. Do not modify external production systems without permission.
+
+WHAT THE DAILY CHECKER MUST DO
+
+For each tracked Centre Com product:
+
+1. Open or retrieve its exact supplier listing using an authorised and permitted method.
+2. Confirm the product is the correct manufacturer, model and SKU.
+3. Retrieve the current listed price.
+4. Retrieve the current stock or availability information where available.
+5. Record the supplier URL.
+6. Record the check date and time.
+7. Compare the result with the previous verified price.
+8. Identify whether the price increased, decreased or stayed the same.
+9. Save verified changes in Firestore.
+10. Apply eligible price changes to the QTR catalogue and PC Builder automatically.
+11. Record the result in price history.
+12. Notify the admin of important changes or failures.
+
+Do not rely on old cached prices, search snippets or unverified information as proof of a current supplier price.
+
+Use official feeds, APIs, supported retailer data or other permitted retrieval methods wherever available. Respect website access restrictions and rate limits.
+
+If a product cannot be checked, report it as unable to verify. Never invent a new price.
+
+AUTOMATICALLY APPLYING VERIFIED PRICE CHANGES
+
+The objective is for verified daily Centre Com price changes to take effect in QTR automatically.
+
+When a genuine supplier price change is confirmed:
+
+- Update the stored supplier cost.
+- Recalculate the QTR selling price using the configured pricing rules.
+- Update the relevant customer-facing product catalogue price.
+- Update the PC Builder price.
+- Update relevant new, unaccepted quote calculations where the system's quote policy permits.
+- Recalculate totals for new builds using the updated prices.
+- Update any relevant admin price displays.
+- Store the previous price and new price in the price history.
+- Record the time the update became effective.
+- Make the change visible to the admin.
+
+Do not require the admin to manually approve every ordinary, verified supplier price movement. Automatic application is the intended behaviour.
+
+PRICING RULES AND PROTECTIONS
+
+Keep supplier cost and customer selling price as separate fields.
+
+Use a configurable QTR pricing system. It must support:
+
+- Configurable markup or margin.
+- GST treatment.
+- Rounding rules.
+- Minimum selling prices.
+- Optional minimum profit requirements.
+- Optional product-specific pricing overrides.
+- Admin-controlled price locks.
+
+Do not confuse markup with profit margin.
+
+If QTR already has a defined pricing formula, preserve and use it.
+
+If no pricing formula exists, do not invent one. Ask for the required pricing configuration before automatically changing customer selling prices. Continue recording verified supplier cost changes in the meantime.
+
+Never automatically change an accepted order, completed sale or locked customer quote because a supplier price changed later. Preserve the price that applied when the customer accepted the order or quote.
+
+For suspicious or ambiguous changes, do not automatically apply the change. Flag it for admin review.
+
+Examples include:
+
+- The product SKU no longer matches.
+- The listing appears to refer to a different product.
+- The listed price is missing or malformed.
+- The page is unavailable.
+- The apparent price change is unusually large and cannot be verified.
+- The page shows a special promotion with unclear conditions.
+- GST treatment cannot be established.
+- The product is discontinued or replaced by another model.
+- Conflicting prices are found for the same product.
+
+Do not silently replace an uncertain price with a guessed value.
+
+PRICE HISTORY AND CHANGE RECORDS
+
+Maintain a persistent price history for every tracked product.
+
+Each record must include:
+
+- Product name.
+- SKU.
+- Supplier.
+- Previous supplier cost.
+- New supplier cost.
+- Previous QTR selling price.
+- New QTR selling price.
+- Percentage increase or decrease.
+- Currency.
+- GST information where known.
+- Supplier product URL.
+- Date and time checked.
+- Date and time applied.
+- Whether the update was automatic or manually approved.
+- Whether the update succeeded.
+- Any error or reason for review.
+
+Do not overwrite historical records when a new price arrives.
+
+PRICE MONITORING ADMIN DASHBOARD
+
+Create a dedicated Centre Com price-monitoring section.
+
+Display:
+
+- Total tracked products.
+- Products checked successfully.
+- Products with price increases.
+- Products with price decreases.
+- Products with unchanged prices.
+- Products with stock changes.
+- Products requiring review.
+- Products that could not be checked.
+- Last successful daily check.
+- Next scheduled check.
+- Daily job status.
+
+Allow the admin to:
+
+- View individual product price history.
+- Compare old and new prices.
+- Open the supplier listing.
+- Run a manual price check.
+- Retry failed checks.
+- Pause monitoring for a product.
+- Resume monitoring.
+- Lock or override a QTR selling price.
+- Review suspicious changes.
+- View all automatic changes.
+- Export price history.
+
+Provide a clear daily summary of what changed.
+
+MONITORING RELIABILITY
+
+The monitoring system must:
+
+- Avoid duplicate daily jobs.
+- Avoid duplicate price updates.
+- Support safe retries.
+- Record failures.
+- Handle temporary retailer website failures.
+- Handle missing products.
+- Avoid overwriting valid prices with invalid results.
+- Continue checking other products if one product fails.
+- Use persistent records rather than temporary browser state.
+- Clearly distinguish current verified prices from stale prices.
+
+If the daily price check fails, notify the admin and show the last successful check.
+
+Never display an old price as newly verified.
+
+10. AI PRICE CHECKER AND PRODUCT COMPARISON
+
+Build an AI-assisted product price checker for QTR admin use.
+
+It should compare exact product models and SKUs across Australian retailers.
+
+Show:
+
+- Product model.
+- Retailer.
+- Current listed price.
+- Availability.
+- Product URL.
+- Date checked.
+- Price differences.
+- Potential alternatives.
+- Relevant specification differences.
+
+Alternatives must be identified as alternatives, not treated as identical products.
+
+AI may research, organise and explain information, but must not invent prices, availability, model numbers or specifications.
+
+Use actual product evidence.
+
+11. EXPANDED PC COMPONENT CATALOGUE
+
+Support the following product categories:
+
+Processors:
+- Intel Core i3, i5, i7 and i9.
+- Intel Core Ultra.
+- AMD Ryzen 3, Ryzen 5, Ryzen 7 and Ryzen 9.
+- AMD X3D processors.
+
+Other components:
+- CPU coolers.
+- Air coolers.
+- Liquid coolers.
+- Motherboards.
+- RAM.
+- Graphics cards.
+- NVMe SSDs.
+- SATA SSDs.
+- Hard drives.
+- PC cases.
+- Power supplies.
+- Case fans.
+- Operating systems.
+- Accessories.
+- Monitors.
+- Keyboards.
+- Mice.
+- Headphones.
+- Microphones.
+
+Store accurate specifications and verified supplier information.
+
+12. PRODUCT IMAGES AND IMAGE BEHAVIOUR
+
+Use genuine images of the exact product model.
+
+CPU listings require separate images showing:
+
+- The top of the processor and its identifying markings.
+- The underside of the processor showing its actual contact pads or pins.
+
+Other component listings should use a suitable genuine product image.
+
+Implement a product image hover zoom:
+
+- Approximately 1.4× to 1.7× magnification.
+- Around 200–300 ms transition.
+- No layout shifting.
+- Smooth movement.
+- Responsive support.
+- Mobile-friendly behaviour.
+
+Do not use a photograph of a different model to represent a product.
+
+13. QTR PC BUILDER
+
+Create a professional PC Builder inspired by the functionality of Centre Com's PC Builder.
+
+References:
+https://www.centrecom.com.au/buildpc
+https://www.centrecom.com.au/build-pc-staging-page
+https://i.postimg.cc/L6t2cZKQ/Screenshot-2026-11-27-130402.png
+https://cdn0.centrecom.com.au/images/editor/image/20261028/20261028152202_9604.png
+
+Also use PCPartPicker as a functional reference:
+https://au.pcpartpicker.com/list/
+
+Do not copy another retailer's branding or create a direct clone. Build an original QTR-branded experience.
+
+Include:
+
+- Component category sidebar.
+- Product cards.
+- Product images.
+- Product prices.
+- Search.
+- Filters.
+- Sorting.
+- Selected components.
+- Total build price.
+- Build progress.
+- Compatibility warnings.
+- Component replacement.
+- Component removal.
+- Save build.
+- Share build.
+- Export build.
+
+Allow selection, replacement and removal for all supported component categories.
+
+The PC Builder must use the latest successfully verified QTR catalogue prices. When the daily Centre Com monitoring system applies a verified price change, the updated prices must flow into the PC Builder automatically.
+
+Do not leave the builder using old hardcoded prices.
+
+14. COMPATIBILITY ENGINE
+
+Build a deterministic PC compatibility engine.
+
+Do not rely on AI guesses to decide whether hardware is compatible.
+
+Check:
+
+- CPU socket.
+- Motherboard socket.
+- Chipset.
+- BIOS compatibility.
+- Motherboard form factor.
+- Case motherboard support.
+- GPU dimensions.
+- Case GPU clearance.
+- CPU cooler compatibility.
+- Radiator support.
+- RAM compatibility.
+- RAM clearance.
+- PSU wattage.
+- Power connectors.
+- Storage protocols.
+- Available M.2 slots.
+- SATA connections.
+- Fan headers.
+- Cooling and airflow requirements.
+
+Use verified manufacturer specifications, manuals, datasheets and trusted retailer information.
+
+Each compatibility result must be labelled:
+
+- Verified compatible.
+- Incompatible.
+- Potential issue.
+- Requires verification.
+
+Show the reason for warnings.
+
+Store the source and verification date for important compatibility information.
+
+AI can help research and explain compatibility but must not override the deterministic compatibility engine.
+
+15. AI PC BUILD ASSISTANT
+
+Create an AI-powered PC build assistant.
+
+Ask the customer about:
+
+- Budget.
+- Intended use.
+- Games or applications.
+- Monitor resolution.
+- Desired performance.
+- Brand preferences.
+- Other relevant requirements.
+
+Generate suggestions only using actual products in the QTR catalogue.
+
+Use the actual current catalogue prices.
+
+Show the total cost, component list and compatibility results.
+
+Do not invent unavailable components or prices.
+
+16. PREBUILT PC CATALOGUE
+
+Support prebuilt categories such as:
+
+- Entry-level.
+- Budget.
+- Mainstream.
+- Mid-range.
+- High-end.
+- Enthusiast.
+- 1080p gaming.
+- 1440p gaming.
+- 4K gaming.
+- Streaming.
+- Video editing.
+- Content creation.
+- Programming.
+- Workstations.
+- Productivity.
+- Home office.
+
+Every prebuilt must have an exact component list, verified compatibility and accurate price.
+
+Use the latest valid supplier costs and configured QTR pricing rules.
+
+Require admin review before publishing newly generated prebuilt configurations.
+
+When underlying supplier costs change, recalculate draft or future prebuilt pricing according to the configured pricing rules. Preserve accepted customer orders and locked quotes.
+
+17. OFFICIAL QTR ASSEMBLY PACKAGES
+
+These are the exact official assembly options. Preserve the names, prices, inclusions and exclusions.
+
+OPTION 1 — MINIMUM ASSEMBLY
+
+Price: $100 AUD
+
+Includes:
+- Install selected components.
+- Connect necessary power and component cables.
+- Basic cable management.
+
+Does not include:
+- Detailed cosmetic cable routing.
+- Post-assembly testing package.
+- Operating system setup.
+- Drivers.
+- Gaming benchmarks.
+
+OPTION 2 — MEDIUM ASSEMBLY
+
+Price: $150 AUD
+
+Includes everything in Minimum Assembly, plus:
+- Organised cable management.
+- Proper functional cable routing.
+- Component connection checks.
+- Fan and cooling connection checks.
+- Basic boot testing.
+- Confirm main components are recognised.
+
+Does not include:
+- Cosmetic hidden-cable showcase.
+- Extended temperature and stress testing.
+- Crash and stability testing.
+- Multi-game FPS benchmark suite.
+
+OPTION 3 — FULL ASSEMBLY AND TESTING
+
+Price: $250 AUD
+
+Includes everything in Medium Assembly, plus:
+- Carefully routed and hidden cables.
+- Clean professional internal presentation.
+- Full boot and component recognition checks.
+- Temperature checks.
+- Stress testing.
+- Crash and stability testing.
+- Gaming performance testing using actual measured results.
+
+Display exact inclusions and exclusions.
+
+Allow customers to select their assembly package and save that selection with their order.
+
+Keep component-only pricing separate from assembly pricing.
+
+Never claim that a test has been performed unless it has actually been completed.
+
+18. PERIPHERAL REMINDER BEFORE CHECKOUT
+
+Show this popup before a customer adds their PC build to the cart.
+
+FIRST POPUP
+
+Title: Before adding your PC to cart!
+
+Message:
+
+Have you remembered your peripherals?
+
+Your PC includes the computer only. Peripherals are NOT included:
+
+- Monitor.
+- Keyboard.
+- Mouse.
+- Headphones.
+- Microphone.
+
+Please wait 1 second to confirm.
+
+Buttons:
+- NO, I DIDN'T FACTOR IT IN
+- YES, I UNDERSTAND
+
+The YES button proceeds with the existing cart process.
+
+The NO button opens a second popup.
+
+SECOND POPUP
+
+Title: Just so you know, peripherals aren't cheap!
+
+Explain that monitors, keyboards, mice, headphones and microphones are separate purchases.
+
+Buttons:
+- I NEED HELP FINDING SOME
+- I'LL SORT THEM OUT MYSELF
+
+The help flow should display genuine available products from the QTR catalogue.
+
+Do not automatically add peripherals to the customer's cart.
+
+Preserve the customer's existing build when moving between these steps.
+
+19. REPAIR REQUEST SYSTEM
+
+Build a complete customer repair request workflow.
+
+Collect:
+
+- Customer name.
+- Email.
+- Phone number.
+- Device type.
+- Brand.
+- Model.
+- Operating system.
+- Description of the problem.
+- Whether the device powers on.
+- Data recovery requirements.
+- Preferred contact method.
+- Optional supporting files.
+
+The AI may ask approximately 3–4 relevant diagnostic questions.
+
+AI diagnostic suggestions are preliminary only. Do not present an AI diagnosis as a confirmed repair assessment.
+
+Implement secure file validation, upload size limits, spam protection and persistent record storage.
+
+Generate a unique repair reference and secure tracking token.
+
+20. REPAIR TRACKING
+
+Use these exact eight repair statuses:
+
+1. Received
+2. Diagnosing
+3. Awaiting Customer Approval
+4. Repairing
+5. Waiting for Parts
+6. Ready for Collection or Return
+7. Completed
+8. Cancelled
+
+Each status must correspond to an actual repair record in Firestore.
+
+The customer tracking page must:
+
+- Find the correct repair using its secure reference and token.
+- Display the real current status.
+- Show relevant customer-facing progress.
+- Refresh reliably or update in real time.
+- Never display hardcoded progress.
+- Never expose private admin notes.
+- Prevent access to another customer's repair information.
+
+21. REPAIR CONFIRMATION EMAIL
+
+Send the following confirmation after a repair request has been successfully saved.
+
+Subject: Your QTR Repair Request Has Been Received
+
+Hello [Customer Name],
+
+Your repair request has been received successfully.
+
+Thank you for contacting Qwick Tech Repairs.
+
+We will review your request and update you as your repair progresses.
+
+Your repair reference is: [Repair Reference]
+
+You can track your repair here:
+
+[Secure Repair Tracking Link]
+
+Kind regards,
+
+Qwick Tech Repairs
+
+Do not send the email before confirming that the repair record was successfully saved.
+
+22. REPAIR NOTIFICATIONS AND ADMINISTRATION
+
+Support email and SMS notifications for actual repair status changes.
+
+Prevent duplicate notifications.
+
+Maintain a notification history and support safe retries.
+
+The admin must be able to:
+
+- View repair requests.
+- Search repairs.
+- Filter by status.
+- Update repair status.
+- Add private notes.
+- Add customer-facing updates.
+- Send customer notifications.
+- View status history.
+- Create repair quotes.
+- Record customer approvals.
+- Record parts requirements.
+- Record collection or return arrangements.
+- Mark repairs completed.
+- Cancel repairs.
+- Schedule customer callbacks.
+
+23. COMMUNICATIONS AND GOOGLE INTEGRATIONS
+
+GMAIL
+
+Use the official Gmail API and secure OAuth authentication.
+
+Support:
+
+- Sending repair confirmation emails.
+- Sending status updates.
+- Sending quotes.
+- Sending customer communications.
+- Maintaining email history.
+- Handling failed delivery.
+- Retrying safely.
+
+Never expose access tokens or credentials to frontend code.
+
+SMS
+
+Integrate a genuine SMS provider, such as Twilio, where configured.
+
+Support:
+
+- Repair updates.
+- Appointment reminders.
+- Customer notifications.
+- Delivery records.
+- Customer consent.
+- Opt-outs.
+- Duplicate prevention.
+
+Follow applicable Australian messaging requirements.
+
+PHONE CALLS
+
+The user handles calls manually. Do not build a requirement for autonomous calling.
+
+Build an admin call-management workflow with these statuses:
+
+- To Call.
+- Call Scheduled.
+- Attempted.
+- Customer Contacted.
+- Follow-up Required.
+- Completed.
+
+Allow notes, call history, reminders and follow-up scheduling.
+
+OTHER GOOGLE INTEGRATIONS
+
+Where properly configured, support:
+
+- Google Calendar.
+- Google Drive.
+- Google Sheets.
+- Google Docs.
+- Gmail.
+
+Firestore remains the primary persistent application database.
+
+24. ADMIN AUTHENTICATION AND SECURITY
+
+Restrict admin access to:
+
+n10a.yt@gmail.com
+
+Enforce authentication and authorisation on the backend.
+
+Do not rely solely on hiding frontend pages.
+
+Handle:
+
+- Missing user objects.
+- Missing email addresses.
+- Invalid sessions.
+- Expired tokens.
+- Token refresh.
+- Logout.
+- Unauthorised requests.
+
+Use secure secrets management.
+
+Do not expose Firebase Admin credentials or private API keys.
+
+25. CUSTOMER REVIEW
+
+Preserve this customer review exactly.
+
+Date: 27 Aug 2026
+
+Customer: Damiano
+
+Service: Computer Repairs & Data Recovery
+
+Review:
+
+"QTR was able to diagnose the problem, recover lost data and do so when other companies engaged for the same service could not. His technical acumen and customer service were fantastic and very reassuring!"
+
+Do not invent a rating, photograph or additional review details.
+
+26. ADMIN DASHBOARD
+
+Create or repair a central QTR admin dashboard containing:
+
+- Overview.
+- Repairs.
+- Customers.
+- Orders.
+- Products.
+- Centre Com imports.
+- Supplier catalogue.
+- Daily price monitoring.
+- Price history.
+- PC Builder.
+- Prebuilt PCs.
+- Compatibility.
+- AI build generation.
+- AI price checker.
+- Price monitoring.
+- Stock management.
+- Product replacements.
+- Peripherals.
+- Assembly packages.
+- Reviews.
+- Gmail.
+- SMS.
+- Call management.
+- Appointments.
+- Integrations.
+- Security logs.
+
+The admin dashboard must use real database records and real application functionality.
+
+Do not add buttons that do nothing.
+
+27. FIREBASE AND PERSISTENT DATABASE
+
+Use Firestore for persistent records, including:
+
+- Customers.
+- Repairs.
+- Orders.
+- Products.
+- Builds.
+- Supplier products.
+- Supplier prices.
+- Price history.
+- Daily price-check runs.
+- Notifications.
+- Reviews.
+- Admin actions.
+- Customer messages.
+- Assembly selections.
+- Quotes.
+
+Investigate the existing `server/db.ts` and any local JSON database usage.
+
+Do not rely on local filesystem JSON storage for important persistent production data on serverless hosting.
+
+Inspect:
+
+- `firebaseCentrecomService`.
+- Firebase client SDK usage.
+- Local JSON caching.
+- Existing interval-based schedulers.
+- Firestore reads and writes.
+- Server-side authentication.
+- Database rules.
+
+Use appropriate access controls and server-side validation.
+
+28. BACKEND AND VERCEL INVESTIGATION
+
+Investigate the existing backend and routing architecture.
+
+Previously reported issue:
+
+https://qtr-ecru.vercel.app/api/health returned 404.
+
+Inspect:
+
+- `server.ts`
+- `api/[...path].ts`
+- Vercel routing.
+- Build configuration.
+- Environment variables.
+- Serverless execution.
+- API response handling.
+
+Existing technology includes React, Vite, Express, Firebase, Gemini and Vercel.
+
+Reported scripts include:
+
+- Development: `tsx server.ts`
+- Build: `vite build`
+- Start: `node server.ts`
+- Lint: `tsc --noEmit`
+- Test: `tsx --test test/*.test.ts`
+
+Confirm the actual current configuration before relying on these details.
+
+Do not claim an API endpoint is fixed unless it has been tested.
+
+Do not deploy or modify Vercel without permission.
+
+29. ONGOING SUPPLIER PRICE AND STOCK MONITORING
+
+In addition to the required daily Centre Com check, support supplier price and availability monitoring wherever technically and legally permitted.
+
+Track:
+
+- Supplier.
+- Exact product.
+- SKU.
+- Supplier cost.
+- Stock status.
+- Product URL.
+- Last successful check.
+- Price history.
+- Monitoring errors.
+
+If a supplier changes its product URL, SKU or listing, flag it for review.
+
+Never silently treat a replacement product as the original product.
+
+Use the configured QTR pricing rules whenever verified supplier cost changes are applied.
+
+30. PERFORMANCE, ACCESSIBILITY AND SEO
+
+Improve:
+
+- Page load speed.
+- Mobile responsiveness.
+- Desktop layout.
+- Image loading.
+- Navigation.
+- Accessibility.
+- Form usability.
+- Search functionality.
+- SEO metadata.
+- Error messages.
+- Loading states.
+
+Avoid unnecessary dependencies and excessive database queries.
+
+31. END-TO-END TESTING
+
+Test all major workflows using safe test data.
+
+REPAIRS
+
+- Submit a repair request.
+- Generate a repair reference.
+- Save the record.
+- Load the tracking page.
+- Change repair status.
+- Send notifications.
+- Check customer and admin visibility.
+
+COMMUNICATIONS
+
+- Send confirmation emails.
+- Send status notifications.
+- Test SMS integration where configured.
+- Test the manual call workflow.
+- Test appointment reminders.
+
+ADMIN
+
+- Authenticate.
+- Search records.
+- Update repairs.
+- Manage customers.
+- Manage orders.
+- Review audit history.
+
+CENTRE COM
+
+- Import products.
+- Match exact products and SKUs.
+- Retrieve product prices.
+- Retrieve stock where available.
+- Run manual price checks.
+- Run the scheduled price-monitoring workflow.
+- Detect increases and decreases.
+- Record price history.
+- Apply a verified price change.
+- Update the catalogue.
+- Update the PC Builder.
+- Test pricing rules.
+- Test failed and ambiguous product lookups.
+- Confirm that accepted quotes and orders retain their original prices.
+
+PC BUILDER
+
+- Select components.
+- Replace components.
+- Remove components.
+- Calculate totals.
+- Run compatibility checks.
+- Confirm updated catalogue prices appear.
+- Save and reload builds.
+- Test the peripheral reminder.
+
+OTHER
+
+- Verify prebuilt PCs.
+- Test product images.
+- Test product image zoom.
+- Verify review display.
+- Check three-application consistency.
+- Test desktop and mobile.
+- Check browser console.
+- Check network errors.
+- Check APIs.
+- Check Firestore records.
+- Check authentication.
+- Run available build, lint and test commands.
+
+Do not use real customer data for destructive tests.
+
+32. IMPLEMENTATION WORKFLOW
+
+Follow this sequence:
+
+1. Inspect the existing project and architecture.
+2. Audit the current code and functionality.
+3. Identify broken, incomplete and duplicated features.
+4. Identify missing credentials, permissions and configuration.
+5. Repair existing functionality.
+6. Implement missing functionality.
+7. Integrate Firebase and other authorised services.
+8. Implement the Centre Com daily price monitoring system.
+9. Connect verified price updates to the catalogue and PC Builder.
+10. Implement and verify the PC Builder and compatibility engine.
+11. Test customer and admin workflows.
+12. Test the entire application.
+13. Review security and data integrity.
+14. Report the result accurately.
+
+Do not skip the inspection stage.
+
+33. FINAL REPORTING REQUIREMENTS
+
+At the end of the work, provide a clear report divided into:
+
+COMPLETED AND TESTED
+
+Features that were implemented and successfully tested.
+
+IMPLEMENTED BUT NOT FULLY TESTED
+
+Features that have code in place but require further testing or real credentials.
+
+BLOCKED BY MISSING ACCESS OR CONFIGURATION
+
+Features that require permissions, credentials, external setup or deployment changes.
+
+NOT IMPLEMENTED
+
+Features that remain unfinished.
+
+Also report:
+
+- Files changed.
+- Important bugs fixed.
+- Tests performed.
+- Test results.
+- Database or configuration changes required.
+- Whether daily Centre Com monitoring is actually scheduled.
+- Last successful price-check result, if available.
+- Whether automatic price updates are working.
+- Any remaining external setup required.
+
+Never describe a scheduled job as active until its scheduling mechanism is actually configured and verified.
+
+34. FINAL RULES
+
+- Preserve the existing QTR project.
+- Do not create unnecessary duplicate systems.
+- Do not delete customer data.
+- Do not invent prices, products, stock, specifications or test results.
+- Use exact product and SKU matching.
+- Maintain a complete price history.
+- Check Centre Com prices automatically every day.
+- Automatically apply verified price changes using the configured QTR pricing rules.
+- Keep uncertain price changes out of the live catalogue until verified.
+- Ensure the PC Builder receives updated prices.
+- Protect accepted orders and locked quotes from later price changes.
+- Keep supplier information private.
+- Secure customer records and admin access.
+- Do not claim that external services have been configured when they have not.
+- Do not modify external production systems without permission.
+- Clearly report what was completed and what remains.
+
+THE OVERALL GOAL
+
+The overall goal is to make Qwick Tech Repairs a reliable, professional and fully integrated repair and PC-building business system, with accurate supplier pricing that checks Centre Com every day and automatically keeps eligible QTR prices up to date.
+
+
+
+

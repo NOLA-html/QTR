@@ -74,12 +74,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
             aria-label="Qwick Tech Repairs home"
           >
             <span className="flex items-center gap-2.5">
-              <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" className="shrink-0">
-                <rect width="34" height="34" rx="5" fill="#0F172A" />
-                <circle cx="15" cy="15" r="6.2" stroke="#22D3EE" strokeWidth="2.1" fill="none" />
-                <path d="M19.6 19.6 L24.8 24.8" stroke="#0EA5E9" strokeWidth="2.1" strokeLinecap="round" />
-                <path d="M8 27.5 H26" stroke="#1D2E4A" strokeWidth="1.2" strokeLinecap="round" />
-              </svg>
+              <img
+                src="/favicon.png"
+                alt="Qwick Tech Repairs logo"
+                width={34}
+                height={34}
+                className="h-[34px] w-[34px] shrink-0 rounded-md object-contain bg-[#040B29]"
+              />
               <span className="flex flex-col leading-none">
                 <span className="font-heading text-[15px] font-extrabold tracking-tight text-navy">
                   Qwick Tech

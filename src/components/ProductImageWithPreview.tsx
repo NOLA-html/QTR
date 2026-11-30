@@ -5,6 +5,7 @@ import { isVerifiedNonPlaceholderImage } from '../data/builderCatalog.ts';
 
 interface ProductImageWithPreviewProps {
   src?: string | null;
+  undersideSrc?: string | null;
   alt: string;
   name: string;
   category?: string;
@@ -15,6 +16,7 @@ interface ProductImageWithPreviewProps {
 
 export const ProductImageWithPreview: React.FC<ProductImageWithPreviewProps> = ({
   src,
+  undersideSrc,
   alt,
   name,
   category,
@@ -23,6 +25,8 @@ export const ProductImageWithPreview: React.FC<ProductImageWithPreviewProps> = (
   thumbnailClassName = 'w-12 h-12 object-contain rounded-md'
 }) => {
   const [imageError, setImageError] = useState(false);
+  const [undersideError, setUndersideError] = useState(false);
+  const [activeView, setActiveView] = useState<'top' | 'underside'>('top');
   const [isHovered, setIsHovered] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; placeAbove: boolean } | null>(null);
@@ -30,7 +34,9 @@ export const ProductImageWithPreview: React.FC<ProductImageWithPreviewProps> = (
 
   useEffect(() => {
     setImageError(false);
-  }, [src]);
+    setUndersideError(false);
+    setActiveView('top');
+  }, [src, undersideSrc]);
 
   useEffect(() => {
     if (!isModalOpen) return;
@@ -50,6 +56,8 @@ export const ProductImageWithPreview: React.FC<ProductImageWithPreviewProps> = (
   }
 
   const validSrc = src as string;
+  const hasVerifiedUnderside = !undersideError && isVerifiedNonPlaceholderImage(undersideSrc);
+  const modalImageSrc = activeView === 'underside' && hasVerifiedUnderside ? (undersideSrc as string) : validSrc;
 
   const handleMouseEnter = () => {
     if (window.innerWidth < 1024) return;
@@ -71,6 +79,7 @@ export const ProductImageWithPreview: React.FC<ProductImageWithPreviewProps> = (
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    setActiveView('top');
     setIsModalOpen(true);
     setIsHovered(false);
   };
@@ -82,34 +91,43 @@ export const ProductImageWithPreview: React.FC<ProductImageWithPreviewProps> = (
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onClick={handleClick}
-        className={`relative group/img cursor-zoom-in inline-block shrink-0 ${className}`}
-        title={`Click or tap to inspect ${name}`}
+        className={`relative group/img cursor-zoom-in inline-block shrink-0 overflow-hidden rounded-md border border-slate-200 bg-white ${className}`}
+        title={`Hover to zoom or click/tap to inspect ${name}`}
       >
         <img
           src={validSrc}
           alt={alt}
           onError={() => setImageError(true)}
-          className={`${thumbnailClassName} transition-transform duration-200 group-hover/img:scale-105 bg-white border border-slate-200`}
+          className={`${thumbnailClassName} border-0 transition-transform duration-300 ease-out group-hover/img:scale-150 motion-reduce:transform-none bg-white`}
         />
 
-        <div className="absolute inset-0 bg-navy/10 opacity-0 group-hover/img:opacity-100 transition-opacity rounded-md flex items-center justify-center pointer-events-none">
-          <ZoomIn className="w-3.5 h-3.5 text-navy drop-shadow" />
+        <div className="absolute inset-0 bg-navy/5 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-end justify-end p-1 pointer-events-none">
+          <span className="rounded bg-white/90 p-0.5 shadow-sm border border-slate-200">
+            <ZoomIn className="w-3 h-3 text-navy" />
+          </span>
         </div>
       </div>
 
       {isHovered && coords && typeof document !== 'undefined' && createPortal(
         <div
           style={{ top: coords.top, left: coords.left }}
-          className="fixed z-[100] w-64 bg-white border border-slate-200 text-navy rounded-md shadow-xl p-3 pointer-events-none transition-all"
+          className="fixed z-[100] w-72 bg-white border border-slate-200 text-navy rounded-md shadow-xl p-3 pointer-events-none transition-all duration-150"
         >
-          <div className="w-full h-44 bg-white rounded border border-slate-200 overflow-hidden flex items-center justify-center mb-2.5">
+          <div className="w-full h-48 bg-white rounded border border-slate-200 overflow-hidden flex items-center justify-center mb-2.5">
             <img
               src={validSrc}
               alt={alt}
-              className="w-full h-full object-contain p-2 bg-white"
+              className="w-full h-full object-contain p-2 bg-white transition-transform duration-300 scale-110 motion-reduce:transform-none"
             />
           </div>
-          <div className="text-[12.5px] font-bold text-navy truncate">{name}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[12.5px] font-bold text-navy truncate">{name}</div>
+            {hasVerifiedUnderside && (
+              <span className="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-brand-blue">
+                2 views
+              </span>
+            )}
+          </div>
           {category && (
             <div className="text-[10px] uppercase font-semibold text-brand-blue tracking-wider mt-0.5">
               {category}
@@ -148,13 +166,46 @@ export const ProductImageWithPreview: React.FC<ProductImageWithPreviewProps> = (
               <X className="w-5 h-5" />
             </button>
 
-            <div className="w-full h-64 sm:h-72 bg-white rounded-md border border-slate-200 flex items-center justify-center p-4 overflow-hidden">
+            <div className="group/modalimg w-full h-64 sm:h-72 bg-white rounded-md border border-slate-200 flex items-center justify-center p-4 overflow-hidden">
               <img
-                src={validSrc}
-                alt={alt}
-                className="max-h-full max-w-full object-contain bg-white"
+                src={modalImageSrc}
+                alt={activeView === 'underside' ? `${alt} (Underside)` : alt}
+                onError={() => {
+                  if (activeView === 'underside') {
+                    setUndersideError(true);
+                    setActiveView('top');
+                  }
+                }}
+                className="max-h-full max-w-full object-contain bg-white transition-transform duration-300 ease-out group-hover/modalimg:scale-125 motion-reduce:transform-none"
               />
             </div>
+
+            {hasVerifiedUnderside && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('top')}
+                  className={`rounded border px-3 py-1 text-[11.5px] font-semibold transition ${
+                    activeView === 'top'
+                      ? 'border-navy bg-navy text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  Top view
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('underside')}
+                  className={`rounded border px-3 py-1 text-[11.5px] font-semibold transition ${
+                    activeView === 'underside'
+                      ? 'border-navy bg-navy text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  Underside
+                </button>
+              </div>
+            )}
 
             <div>
               {category && (

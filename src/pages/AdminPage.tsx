@@ -23,7 +23,17 @@ import {
   Pencil,
   Trash2,
   LogOut,
-  X
+  X,
+  Send,
+  Paperclip,
+  RotateCcw,
+  Inbox,
+  Sparkles,
+  PhoneCall,
+  MessageSquare,
+  Calendar,
+  Activity,
+  ShieldAlert
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase.ts';
@@ -33,14 +43,32 @@ import {
   signOutAdminFromFirestore
 } from '../utils/firestoreSync.ts';
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 import { GoogleSignInButton } from '../components/GoogleSignInButton.tsx';
-import { BUILDER_PARTS, BuilderPart, getPartCentreComUrl } from '../data/builderCatalog.ts';
-import { formatAud } from '../utils/pricing.ts';
+import { formatAud, getPrebuiltPricingBreakdown } from '../utils/pricing.ts';
+import {
+  gmailSignIn,
+  getGmailAccessToken,
+  getGmailAccountEmail
+} from '../utils/googleAuth.ts';
+import {
+  sendGmailMessage,
+  listRecentGmailMessages,
+  GmailInboxMessage
+} from '../utils/gmailService.ts';
 import { CentreComPriceManager } from '../components/CentreComPriceManager.tsx';
 import { AdminOrderOperationsModal } from '../components/AdminOrderOperationsModal.tsx';
 import { AdminPartsProcurementTab } from '../components/AdminPartsProcurementTab.tsx';
 import { AdminAssemblyPackagesTab } from '../components/AdminAssemblyPackagesTab.tsx';
-import { ORDER_STAGES, PART_ITEM_STATUSES, computePartsReadiness } from '../../server/orderLogic.ts';
+import { AdminRepairOperationsModal } from '../components/AdminRepairOperationsModal.tsx';
+import { AdminOperationsTabs, type AdminOpsSection } from '../components/AdminOperationsTabs.tsx';
+import {
+  ORDER_STAGES,
+  REPAIR_STAGES,
+  normalizeRepairStage,
+  PART_ITEM_STATUSES,
+  computePartsReadiness
+} from '../../server/orderLogic.ts';
 
 export const AdminPage: React.FC = () => {
   const [authReady, setAuthReady] = useState(false);
@@ -51,10 +79,37 @@ export const AdminPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'customers' | 'procurement' | 'packages' | 'priceMatches' | 'customerMotherboards' | 'shipping' | 'reviews' | 'repairs' | 'upgrades' | 'pcQuotes' | 'messages' | 'catalog'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'customers' | 'procurement' | 'packages' | 'prebuilts' | 'gmail' | 'priceMatches' | 'customerMotherboards' | 'shipping' | 'reviews' | 'repairs' | 'upgrades' | 'pcQuotes' | 'messages' | 'catalog' | AdminOpsSection>('orders');
   const [adminData, setAdminData] = useState<any | null>(null);
   const [metrics, setMetrics] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
+  const [selectedRepairOpsId, setSelectedRepairOpsId] = useState<string | null>(null);
+
+  // Prebuilts daily monitor tab state
+  const [adminPrebuilts, setAdminPrebuilts] = useState<any[]>([]);
+  const [prebuiltHistory, setPrebuiltHistory] = useState<any[]>([]);
+  const [prebuiltSummary, setPrebuiltSummary] = useState<any | null>(null);
+  const [runningPrebuiltMonitor, setRunningPrebuiltMonitor] = useState(false);
+
+  // Gmail real OAuth & persistent audit logs state
+  const [gmailToken, setGmailToken] = useState<string | null>(() => getGmailAccessToken());
+  const [gmailAccount, setGmailAccount] = useState<string | null>(() => getGmailAccountEmail());
+  const [gmailConnecting, setGmailConnecting] = useState(false);
+  const [gmailInbox, setGmailInbox] = useState<GmailInboxMessage[]>([]);
+  const [loadingInbox, setLoadingInbox] = useState(false);
+  const [inboxQuery, setInboxQuery] = useState('');
+  const [gmailLogs, setGmailLogs] = useState<any[]>([]);
+  const [gmailCompose, setGmailCompose] = useState({
+    to: '',
+    recipientName: '',
+    relatedReference: '',
+    subject: '',
+    body: '',
+    action: 'send' as 'send' | 'resend'
+  });
+  const [showGmailConfirmModal, setShowGmailConfirmModal] = useState(false);
+  const [sendingGmail, setSendingGmail] = useState(false);
+  const [gmailFeedback, setGmailFeedback] = useState<{ type: 'ok' | 'err'; message: string } | null>(null);
 
   // Customers tab state
   const [customers, setCustomers] = useState<any[]>([]);
@@ -107,27 +162,35 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const [res, custRes] = await Promise.all([
-        fetch('/api/admin/data', { headers }),
-        fetch('/api/admin/customers', { headers })
+      const [res, custRes, prebuiltsRes, gmailLogsRes] = await Promise.all([
+        safeFetchJson<any>('/api/admin/data', { headers }),
+        safeFetchJson<any>('/api/admin/customers', { headers }),
+        safeFetchJson<any>('/api/admin/prebuilts', { headers }),
+        safeFetchJson<any>('/api/admin/gmail-logs', { headers })
       ]);
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Administrator authorization failed');
+      if (!res.ok || !res.data?.success) {
+        throw new Error(res.error || res.data?.error || 'Administrator authorization failed');
       }
-      setAdminData(data.data);
-      setMetrics(data.metrics);
-      if (data.data.shippingConfig) {
+      setAdminData(res.data.data);
+      setMetrics(res.data.metrics);
+      if (res.data.data?.shippingConfig) {
         setShippingForm({
-          normalPrice: data.data.shippingConfig.normalPrice,
-          normalTimeframe: data.data.shippingConfig.normalTimeframe,
-          expressPrice: data.data.shippingConfig.expressPrice,
-          expressTimeframe: data.data.shippingConfig.expressTimeframe
+          normalPrice: res.data.data.shippingConfig.normalPrice,
+          normalTimeframe: res.data.data.shippingConfig.normalTimeframe,
+          expressPrice: res.data.data.shippingConfig.expressPrice,
+          expressTimeframe: res.data.data.shippingConfig.expressTimeframe
         });
       }
-      const custData = await custRes.json();
-      if (custRes.ok && custData.success) {
-        setCustomers(custData.customers || []);
+      if (custRes.ok && custRes.data?.success) {
+        setCustomers(custRes.data.customers || []);
+      }
+      if (prebuiltsRes.ok && prebuiltsRes.data?.success) {
+        setAdminPrebuilts(prebuiltsRes.data.products || []);
+        setPrebuiltHistory(prebuiltsRes.data.history || []);
+        setPrebuiltSummary(prebuiltsRes.data.latestSummary || null);
+      }
+      if (gmailLogsRes.ok && gmailLogsRes.data?.success) {
+        setGmailLogs(gmailLogsRes.data.logs || []);
       }
       setIsAuthenticated(true);
     } catch (err: any) {
@@ -167,9 +230,10 @@ export const AdminPage: React.FC = () => {
     setSigningIn(true);
     setAuthError(null);
     try {
-      const result = await signInAdminForFirestore();
-      const email = (result.email || '').trim().toLowerCase();
-      if (!result.verified || email !== ADMIN_EMAIL.toLowerCase()) {
+      const result: any = await signInAdminForFirestore();
+      const email = (result?.email || result?.user?.email || auth.currentUser?.email || '').trim().toLowerCase();
+      const verified = Boolean(result?.verified ?? result?.user?.emailVerified ?? auth.currentUser?.emailVerified);
+      if (!verified || email !== ADMIN_EMAIL.toLowerCase()) {
         await signOutAdminFromFirestore().catch(() => {});
         setIsAuthenticated(false);
         setAuthError(
@@ -199,18 +263,17 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch('/api/admin/config/shipping', {
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/config/shipping', {
         method: 'POST',
         headers,
         body: JSON.stringify(shippingForm)
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         setShippingSaveSuccess(true);
         setTimeout(() => setShippingSaveSuccess(false), 3000);
         fetchAdminData();
       } else {
-        setActionError(data.error || 'Failed to update shipping config');
+        setActionError(error || data?.error || 'Failed to update shipping config');
       }
     } catch (err: any) {
       console.error('Failed to update shipping config:', err);
@@ -225,16 +288,15 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/reviews/${id}/approve`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/reviews/${id}/approve`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ approved: !currentApproved })
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         fetchAdminData();
       } else {
-        setActionError(data.error || 'Failed to update review');
+        setActionError(error || data?.error || 'Failed to update review');
       }
     } catch (err: any) {
       console.error(err);
@@ -250,16 +312,15 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/cheaper-price-requests/${id}/action`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/cheaper-price-requests/${id}/action`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ status: action })
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         fetchAdminData();
       } else {
-        setActionError(data.error || 'Failed to update price request');
+        setActionError(error || data?.error || 'Failed to update price request');
       }
     } catch (err: any) {
       console.error('Failed to update price request', err);
@@ -273,16 +334,15 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const res = await fetch('/api/admin/centrecom/refresh-prices', {
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/centrecom/refresh-prices', {
         method: 'POST',
         headers
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         setCentreComRefreshMessage('All component prices confirmed against Centre Com Australian catalogue (AUD incl. GST).');
         setTimeout(() => setCentreComRefreshMessage(null), 4000);
       } else {
-        setActionError(data.error || 'Failed to refresh Centre Com catalogue');
+        setActionError(error || data?.error || 'Failed to refresh Centre Com catalogue');
       }
     } catch (err: any) {
       console.error(err);
@@ -297,7 +357,7 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/customer-motherboards/${id}/action`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/customer-motherboards/${id}/action`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -305,14 +365,13 @@ export const AdminPage: React.FC = () => {
           adminNotes: notes
         })
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         setSelectedMotherboardRecord(null);
         setActionSuccess('Customer motherboard bench log saved.');
         setTimeout(() => setActionSuccess(null), 4000);
         fetchAdminData();
       } else {
-        setActionError(data.error || 'Failed to update customer motherboard record');
+        setActionError(error || data?.error || 'Failed to update customer motherboard record');
       }
     } catch (err: any) {
       console.error('Error updating motherboard record:', err);
@@ -329,16 +388,15 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const res = await fetch(`/api/admin/reviews/${reviewToDelete.id}`, {
+      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/reviews/${reviewToDelete.id}`, {
         method: 'DELETE',
         headers
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         setReviewToDelete(null);
         fetchAdminData();
       } else {
-        setActionError(data.error || 'Failed to delete review');
+        setActionError(error || data?.error || 'Failed to delete review');
       }
     } catch (err: any) {
       console.error(err);
@@ -356,14 +414,16 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(`/api/admin/customers/${encodeURIComponent(editCustomerTarget.email)}`, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({ name: editCustomerName.trim(), phone: editCustomerPhone.trim() })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to update customer');
+      const { ok, data, error } = await safeFetchJson<any>(
+        `/api/admin/customers/${encodeURIComponent(editCustomerTarget.email)}`,
+        {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({ name: editCustomerName.trim(), phone: editCustomerPhone.trim() })
+        }
+      );
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to update customer');
       }
       setEditCustomerTarget(null);
       setActionSuccess(`Updated customer contact details for ${editCustomerTarget.email}.`);
@@ -382,13 +442,15 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const res = await fetch(`/api/admin/customers/${encodeURIComponent(deleteCustomerTarget.email)}/records`, {
-        method: 'DELETE',
-        headers
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to remove customer records');
+      const { ok, data, error } = await safeFetchJson<any>(
+        `/api/admin/customers/${encodeURIComponent(deleteCustomerTarget.email)}/records`,
+        {
+          method: 'DELETE',
+          headers
+        }
+      );
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to remove customer records');
       }
       setDeleteCustomerTarget(null);
       setSelectedCustomerDetail(null);
@@ -402,6 +464,140 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const handleRunPrebuiltMonitor = async () => {
+    setRunningPrebuiltMonitor(true);
+    setActionError(null);
+    try {
+      const headers = await getAdminAuthHeaders();
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/prebuilts/monitor', {
+        method: 'POST',
+        headers
+      });
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to run prebuilt monitor');
+      }
+      setActionSuccess(
+        `Prebuilts monitor completed (${data.snapshot?.totalModels || 13} models checked, ${data.snapshot?.alertCount || 0} alerts).`
+      );
+      setTimeout(() => setActionSuccess(null), 4000);
+      await fetchAdminData();
+    } catch (err: any) {
+      setActionError(err?.message || 'Prebuilts monitor failed');
+    } finally {
+      setRunningPrebuiltMonitor(false);
+    }
+  };
+
+  const handleConnectGmail = async () => {
+    setGmailConnecting(true);
+    setGmailFeedback(null);
+    try {
+      const res = await gmailSignIn();
+      if (!res) {
+        setGmailFeedback({ type: 'err', message: 'Gmail authorization popup was closed before completing.' });
+        return;
+      }
+      setGmailToken(res.accessToken);
+      setGmailAccount(res.email);
+      setGmailFeedback({ type: 'ok', message: `Connected Gmail inbox (${res.email}) with send & read scopes.` });
+    } catch (err: any) {
+      setGmailFeedback({ type: 'err', message: err?.message || 'Failed to authorize Gmail access.' });
+    } finally {
+      setGmailConnecting(false);
+    }
+  };
+
+  const handleRefreshGmailInbox = async (tokenOverride?: string) => {
+    const token = tokenOverride || gmailToken;
+    if (!token) {
+      setGmailFeedback({ type: 'err', message: 'Connect Gmail OAuth first to read inbox messages.' });
+      return;
+    }
+    setLoadingInbox(true);
+    setGmailFeedback(null);
+    try {
+      const res = await listRecentGmailMessages(token, 12, inboxQuery);
+      if (!res.success) {
+        throw new Error(res.error || 'Failed to load Gmail inbox');
+      }
+      setGmailInbox(res.messages || []);
+    } catch (err: any) {
+      setGmailFeedback({ type: 'err', message: err?.message || 'Could not load Gmail inbox.' });
+    } finally {
+      setLoadingInbox(false);
+    }
+  };
+
+  const openEmailComposerForCustomer = (opts: {
+    to: string;
+    recipientName?: string;
+    relatedReference?: string;
+    subject?: string;
+    body?: string;
+  }) => {
+    setGmailCompose({
+      to: opts.to,
+      recipientName: opts.recipientName || '',
+      relatedReference: opts.relatedReference || '',
+      subject: opts.subject || (opts.relatedReference ? `QTR Update: ${opts.relatedReference}` : 'Qwick Tech Repairs Update'),
+      body:
+        opts.body ||
+        `Hi ${opts.recipientName || 'there'},\n\nFollowing up on your QTR request${
+          opts.relatedReference ? ` (${opts.relatedReference})` : ''
+        }.\n\nKind regards,\nQwick Tech Repairs\n25 Emma St Caulfield South VIC 3162\n0493 711 832`,
+      action: 'send'
+    });
+    setActiveTab('gmail');
+  };
+
+  const executeConfirmedGmailSend = async () => {
+    setSendingGmail(true);
+    setGmailFeedback(null);
+    const activeToken = gmailToken || getGmailAccessToken();
+    const result = await sendGmailMessage({
+      accessToken: activeToken || '',
+      to: gmailCompose.to,
+      subject: gmailCompose.subject,
+      bodyText: gmailCompose.body,
+      fromEmail: gmailAccount || ADMIN_EMAIL,
+      replyTo: ADMIN_EMAIL
+    });
+
+    try {
+      const headers = await getAdminAuthHeaders(true);
+      await fetch('/api/admin/gmail-logs', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: gmailCompose.action,
+          recipientEmail: gmailCompose.to,
+          recipientName: gmailCompose.recipientName || undefined,
+          relatedReference: gmailCompose.relatedReference || undefined,
+          subject: gmailCompose.subject,
+          status: result.success ? 'sent' : 'failed',
+          errorMessage: result.error || undefined,
+          gmailMessageId: result.messageId || undefined
+        })
+      });
+      await fetchAdminData();
+    } catch {}
+
+    setSendingGmail(false);
+    setShowGmailConfirmModal(false);
+
+    if (result.success) {
+      setGmailFeedback({
+        type: 'ok',
+        message: `Email sent via Gmail to ${gmailCompose.to} (Message ID: ${result.messageId}).`
+      });
+    } else {
+      setGmailFeedback({
+        type: 'err',
+        message: result.error || 'Gmail send failed and has been logged for retry.'
+      });
+    }
+  };
+
   // Save status and technician notes
   const saveStatusUpdate = async () => {
     if (!selectedRequest && !selectedOrder) return;
@@ -409,17 +605,19 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       let endpoint = '';
+      let method: 'POST' | 'PUT' = 'POST';
       if (selectedOrder) {
         endpoint = `/api/admin/orders/${selectedOrder.id}/status`;
       } else if (selectedRequest.repairCategory) {
         endpoint = `/api/admin/repairs/${selectedRequest.id}/status`;
+        method = 'PUT';
       } else {
         endpoint = `/api/admin/upgrades/${selectedRequest.id}/status`;
       }
 
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch(endpoint, {
-        method: 'POST',
+      const { ok, data, error } = await safeFetchJson<any>(endpoint, {
+        method,
         headers,
         body: JSON.stringify({
           status: newStatus,
@@ -427,13 +625,12 @@ export const AdminPage: React.FC = () => {
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         setSelectedRequest(null);
         setSelectedOrder(null);
         fetchAdminData();
       } else {
-        setActionError(data.error || 'Failed to update status');
+        setActionError(error || data?.error || 'Failed to update status');
       }
     } catch (err: any) {
       console.error(err);
@@ -554,69 +751,125 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
 
-      {/* Overview Order Pipeline & Workshop KPIs */}
+      {/* Overview Order Pipeline & Workshop KPIs (Clickable Navigation) */}
       {metrics && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-            <div className="bg-white p-3.5 rounded-xl border border-amber-500/30 shadow-xs ring-1 ring-amber-500/20">
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('all'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-amber-500/30 shadow-xs ring-1 ring-amber-500/20 hover:border-amber-500 transition-colors"
+            >
               <div className="text-[10px] font-bold text-amber-600 uppercase">Active Orders</div>
               <div className="text-2xl font-black text-slate-900 mt-1">{metrics.activeOrders ?? 0}</div>
-            </div>
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('Waiting for parts'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-amber-400 transition-colors"
+            >
               <div className="text-[10px] font-bold text-slate-400 uppercase">Waiting Parts</div>
               <div className="text-2xl font-black text-slate-900 mt-1">{metrics.waitingForParts ?? 0}</div>
-            </div>
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('Parts ordered'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-amber-400 transition-colors"
+            >
               <div className="text-[10px] font-bold text-slate-400 uppercase">Parts Ordered</div>
               <div className="text-2xl font-black text-slate-900 mt-1">{metrics.partsOrdered ?? 0}</div>
-            </div>
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('All parts received'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-colors"
+            >
               <div className="text-[10px] font-bold text-slate-400 uppercase">Parts Received</div>
               <div className="text-2xl font-black text-emerald-700 mt-1">{metrics.partsReceived ?? 0}</div>
-            </div>
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('PC being built'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-sky-400 transition-colors"
+            >
               <div className="text-[10px] font-bold text-slate-400 uppercase">Assembling</div>
               <div className="text-2xl font-black text-sky-700 mt-1">{metrics.assembling ?? 0}</div>
-            </div>
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('System testing and setup'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-indigo-400 transition-colors"
+            >
               <div className="text-[10px] font-bold text-slate-400 uppercase">Testing / QC</div>
               <div className="text-2xl font-black text-indigo-700 mt-1">{metrics.testing ?? 0}</div>
-            </div>
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('Ready for pickup or delivery'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-amber-400 transition-colors"
+            >
               <div className="text-[10px] font-bold text-slate-400 uppercase">Ready Dispatch</div>
               <div className="text-2xl font-black text-amber-600 mt-1">{metrics.readyForDispatch ?? 0}</div>
-            </div>
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('orders'); setOrderStageFilter('Completed or collected'); }}
+              className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-colors"
+            >
               <div className="text-[10px] font-bold text-slate-400 uppercase">Completed</div>
               <div className="text-2xl font-black text-emerald-800 mt-1">{metrics.completedOrders ?? 0}</div>
-            </div>
+            </button>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setActiveTab('customers')}
+              className="bg-slate-50 hover:bg-slate-100 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition-colors"
+            >
               <span className="text-[11px] font-semibold text-slate-500 uppercase">Customers</span>
               <span className="text-base font-black text-slate-900">{customers.length}</span>
-            </div>
-            <div className="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('repairs')}
+              className="bg-slate-50 hover:bg-slate-100 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition-colors"
+            >
               <span className="text-[11px] font-semibold text-slate-500 uppercase">Repairs</span>
               <span className="text-base font-black text-slate-900">{metrics.totalRepairs}</span>
-            </div>
-            <div className="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('upgrades')}
+              className="bg-slate-50 hover:bg-slate-100 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition-colors"
+            >
               <span className="text-[11px] font-semibold text-slate-500 uppercase">Upgrades</span>
               <span className="text-base font-black text-slate-900">{metrics.totalUpgrades}</span>
-            </div>
-            <div className="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('pcQuotes')}
+              className="bg-slate-50 hover:bg-slate-100 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition-colors"
+            >
               <span className="text-[11px] font-semibold text-slate-500 uppercase">Quotes</span>
               <span className="text-base font-black text-slate-900">{metrics.totalCustomPc}</span>
-            </div>
-            <div className="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('reviews')}
+              className="bg-slate-50 hover:bg-slate-100 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition-colors"
+            >
               <span className="text-[11px] font-semibold text-slate-500 uppercase">Pending Reviews</span>
               <span className="text-base font-black text-amber-600">{metrics.pendingReviewsCount}</span>
-            </div>
-            <div className="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('messages')}
+              className="bg-slate-50 hover:bg-slate-100 px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition-colors"
+            >
               <span className="text-[11px] font-semibold text-slate-500 uppercase">Messages</span>
               <span className="text-base font-black text-slate-900">{metrics.totalMessages}</span>
-            </div>
+            </button>
           </div>
         </div>
       )}
@@ -774,6 +1027,83 @@ export const AdminPage: React.FC = () => {
         >
           <Tag className="w-3.5 h-3.5 text-amber-500" />
           <span>Centre Com Price Manager</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('prebuilts')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'prebuilts'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Cpu className="w-3.5 h-3.5 text-sky-600" />
+          <span>Prebuilt Monitor ({adminPrebuilts.length || 13})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('gmail')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'gmail'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Mail className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Gmail &amp; Email Logs ({gmailLogs.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('calls')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'calls'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <PhoneCall className="w-3.5 h-3.5 text-amber-600" />
+          <span>Calls</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('sms')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'sms'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5 text-sky-600" />
+          <span>SMS Notifications</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('appointments')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'appointments'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+          <span>Appointments</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('integrations')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'integrations'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Activity className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Integrations</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('securityLogs')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'securityLogs'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
+          <span>Security Logs</span>
         </button>
       </div>
 
@@ -1638,7 +1968,12 @@ export const AdminPage: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {adminData?.repairRequests?.map((rep: any) => (
                   <tr key={rep.id} className="hover:bg-slate-50/80">
-                    <td className="p-3.5 font-mono font-bold text-amber-600">{rep.referenceNumber}</td>
+                    <td className="p-3.5">
+                      <div className="font-mono font-bold text-amber-600">{rep.referenceNumber}</div>
+                      {rep.trackingToken && (
+                        <div className="mt-0.5 font-mono text-[10px] text-slate-400">Token: {rep.trackingToken}</div>
+                      )}
+                    </td>
                     <td className="p-3.5 font-semibold text-slate-900">
                       {rep.customerName}
                       <div className="text-[10px] text-slate-400 font-normal">{rep.email} · {rep.phone || 'No phone'}</div>
@@ -1646,6 +1981,12 @@ export const AdminPage: React.FC = () => {
                     <td className="p-3.5">
                       <div className="font-semibold text-slate-800">{rep.manufacturerAndModel}</div>
                       <div className="text-[10px] text-slate-400">{rep.deviceType} · {rep.operatingSystem}</div>
+                      {rep.attachment?.fileName && (
+                        <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                          <Paperclip className="w-3 h-3" />
+                          <span>{rep.attachment.fileName}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="p-3.5">{rep.repairCategory}</td>
                     <td className="p-3.5">
@@ -1662,17 +2003,33 @@ export const AdminPage: React.FC = () => {
                         {rep.serviceSpeed}
                       </span>
                     </td>
-                    <td className="p-3.5 font-semibold text-slate-900">{rep.status}</td>
-                    <td className="p-3.5 text-right">
+                    <td className="p-3.5 font-semibold text-slate-900">{normalizeRepairStage(rep.status)}</td>
+                    <td className="p-3.5 text-right whitespace-nowrap space-x-1.5">
                       <button
-                        onClick={() => {
-                          setSelectedRequest(rep);
-                          setNewStatus(rep.status);
-                          setNewNotes(rep.technicianNotes || '');
-                        }}
+                        type="button"
+                        onClick={() =>
+                          openEmailComposerForCustomer({
+                            to: rep.email,
+                            recipientName: rep.customerName,
+                            relatedReference: rep.referenceNumber,
+                            subject: `QTR Repair Update (${rep.referenceNumber}) — ${normalizeRepairStage(rep.status)}`,
+                            body: `Hi ${rep.customerName},\n\nYour repair ticket ${rep.referenceNumber} (${rep.manufacturerAndModel}) is currently at stage: ${normalizeRepairStage(rep.status)}.${
+                              rep.trackingToken
+                                ? `\n\nTrack your repair anytime: ${window.location.origin}/track?ref=${encodeURIComponent(rep.referenceNumber)}&token=${encodeURIComponent(rep.trackingToken)}`
+                                : ''
+                            }\n\nKind regards,\nQwick Tech Repairs\n25 Emma St Caulfield South VIC 3162`
+                          })
+                        }
+                        className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px] px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1"
+                      >
+                        <Mail className="w-3 h-3" />
+                        <span>Email</span>
+                      </button>
+                      <button
+                        onClick={() => setSelectedRepairOpsId(rep.id)}
                         className="bg-slate-900 hover:bg-black text-amber-400 border border-amber-500/30 font-semibold text-[11px] px-3 py-1.5 rounded-lg"
                       >
-                        Update
+                        Manage Repair
                       </button>
                     </td>
                   </tr>
@@ -1792,6 +2149,394 @@ export const AdminPage: React.FC = () => {
         <CentreComPriceManager />
       )}
 
+      {/* 7. PREBUILTS MONITOR (13 RESEARCHED & SIGNATURE SYSTEMS + +$250 MAX ASSEMBLY) */}
+      {activeTab === 'prebuilts' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">13 Prebuilt PCs &amp; Daily 24h Monitor</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Monitors component pricing &amp; availability against Centre Com inventory and enforces Option 3 Maximum Assembly (+$250.00).
+              </p>
+              {prebuiltSummary && (
+                <div className="mt-1.5 text-[11px] font-semibold text-slate-600">
+                  {prebuiltSummary.lastCheckedAt
+                    ? `Last Run: ${new Date(prebuiltSummary.lastCheckedAt).toLocaleString('en-AU')} · Alerts: ${prebuiltSummary.alertsCount ?? 0}`
+                    : `Alerts: ${prebuiltSummary.alertsCount ?? 0}`}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={runningPrebuiltMonitor}
+              onClick={handleRunPrebuiltMonitor}
+              className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-amber-400 font-bold text-xs flex items-center gap-2 shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${runningPrebuiltMonitor ? 'animate-spin' : ''}`} />
+              <span>{runningPrebuiltMonitor ? 'Running Monitor...' : 'Run Daily Monitor Now'}</span>
+            </button>
+          </div>
+
+          <div className="overflow-x-auto bg-white rounded-2xl border border-slate-200 shadow-xs">
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 text-slate-700 uppercase font-bold text-[10px] border-b border-slate-200">
+                <tr>
+                  <th className="p-3.5">System &amp; Tier</th>
+                  <th className="p-3.5">Parts Subtotal</th>
+                  <th className="p-3.5">Max Assembled (+$250)</th>
+                  <th className="p-3.5">Monitor Status</th>
+                  <th className="p-3.5">Alerts &amp; Compatible Swaps</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {adminPrebuilts.map((pc: any) => {
+                  const breakdown = getPrebuiltPricingBreakdown(pc.basePrice);
+                  const statusLabel = pc.pricingStatus || 'Recently verified';
+                  return (
+                    <tr key={pc.id} className="hover:bg-slate-50/70">
+                      <td className="p-3.5">
+                        <div className="font-bold text-slate-900">{pc.name}</div>
+                        <div className="text-[10px] text-slate-500">{pc.categoryTier || pc.tier}</div>
+                      </td>
+                      <td className="p-3.5 font-mono font-semibold text-slate-700">
+                        {formatAud(breakdown.partsSubtotal)}
+                      </td>
+                      <td className="p-3.5 font-mono font-black text-slate-900">
+                        {formatAud(breakdown.assembledMaxPrice)}
+                      </td>
+                      <td className="p-3.5">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            statusLabel === 'Needs manual review'
+                              ? 'bg-amber-100 text-amber-900'
+                              : statusLabel === 'Unavailable'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </td>
+                      <td className="p-3.5 text-[11px]">
+                        {Array.isArray(pc.swapSuggestions) && pc.swapSuggestions.length > 0 ? (
+                          <div className="space-y-1">
+                            {pc.swapSuggestions.map((s: any, i: number) => (
+                              <div key={i} className="text-amber-800 font-semibold">
+                                {s.category}: {s.missingPartName} → {s.suggestedPartName} ({formatAud(s.suggestedPriceAUD)})
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">All parts verified</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {prebuiltHistory.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2 text-xs">
+              <div className="font-bold text-slate-900">Recent Monitor Snapshots</div>
+              <div className="divide-y divide-slate-100">
+                {prebuiltHistory.slice(0, 6).map((snap: any, i: number) => (
+                  <div key={i} className="py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono text-slate-700">{new Date(snap.checkedAt).toLocaleString('en-AU')}</span>
+                    <span className="text-slate-600">{snap.triggerSource} · {snap.totalPrebuilts ?? 13} models</span>
+                    <span className="font-bold text-slate-900">Alerts: {snap.alertsCount ?? 0}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 8. GMAIL COMMUNICATIONS & AUDIT LOGS (n10a.yt@gmail.com) */}
+      {activeTab === 'gmail' && (
+        <div className="space-y-6">
+          {/* Connection Header */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">Gmail Workshop Communications ({ADMIN_EMAIL})</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Real OAuth Gmail send &amp; inbox read. Every outbound email requires explicit admin preview &amp; confirmation before dispatch.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {gmailToken ? (
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Connected: {gmailAccount || ADMIN_EMAIL}</span>
+                </span>
+              ) : (
+                <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold">
+                  Gmail OAuth not authorized yet
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={gmailConnecting}
+                onClick={handleConnectGmail}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-amber-400 font-bold text-xs flex items-center gap-1.5"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>{gmailConnecting ? 'Authorizing...' : gmailToken ? 'Reconnect Gmail OAuth' : 'Connect Gmail OAuth'}</span>
+              </button>
+            </div>
+          </div>
+
+          {gmailFeedback && (
+            <div
+              className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-between ${
+                gmailFeedback.type === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              <span>{gmailFeedback.message}</span>
+              <button type="button" onClick={() => setGmailFeedback(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Compose Customer Email */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setGmailFeedback(null);
+                if (!gmailCompose.to.includes('@') || !gmailCompose.subject.trim() || !gmailCompose.body.trim()) {
+                  setGmailFeedback({ type: 'err', message: 'Recipient email, subject, and message body are required.' });
+                  return;
+                }
+                setShowGmailConfirmModal(true);
+              }}
+              className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                  <Send className="w-4 h-4 text-amber-600" />
+                  <span>Compose Customer Email</span>
+                </h3>
+                {gmailCompose.relatedReference && (
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-bold">
+                    Ref: {gmailCompose.relatedReference}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Recipient Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={gmailCompose.to}
+                    onChange={(e) => setGmailCompose((p) => ({ ...p, to: e.target.value }))}
+                    placeholder="customer@example.com"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Reference # (Optional)</label>
+                  <input
+                    type="text"
+                    value={gmailCompose.relatedReference}
+                    onChange={(e) => setGmailCompose((p) => ({ ...p, relatedReference: e.target.value }))}
+                    placeholder="QTR-REP-..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Subject *</label>
+                <input
+                  type="text"
+                  required
+                  value={gmailCompose.subject}
+                  onChange={(e) => setGmailCompose((p) => ({ ...p, subject: e.target.value }))}
+                  placeholder="QTR Repair / Order Update"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Message Body *</label>
+                <textarea
+                  rows={6}
+                  required
+                  value={gmailCompose.body}
+                  onChange={(e) => setGmailCompose((p) => ({ ...p, body: e.target.value }))}
+                  placeholder="Write plain-English update for the customer..."
+                  className="w-full p-2.5 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Review &amp; Send Email</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Recent Gmail Inbox */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                  <Inbox className="w-4 h-4 text-sky-600" />
+                  <span>Recent Gmail Inbox</span>
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={inboxQuery}
+                    onChange={(e) => setInboxQuery(e.target.value)}
+                    placeholder="Filter inbox..."
+                    className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-[11px] w-36"
+                  />
+                  <button
+                    type="button"
+                    disabled={loadingInbox}
+                    onClick={() => handleRefreshGmailInbox()}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 flex items-center gap-1"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${loadingInbox ? 'animate-spin' : ''}`} />
+                    <span>Load Inbox</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 max-h-72 overflow-y-auto space-y-2 pr-1">
+                {gmailInbox.length === 0 ? (
+                  <div className="py-10 text-center text-slate-400">
+                    {gmailToken ? 'Click "Load Inbox" to inspect recent Gmail messages.' : 'Authorize Gmail OAuth above to view inbox messages.'}
+                  </div>
+                ) : (
+                  gmailInbox.map((msg) => (
+                    <div key={msg.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900 truncate">{msg.subject}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const emailMatch = msg.from.match(/<([^>]+)>/)?.[1] || msg.from;
+                            openEmailComposerForCustomer({
+                              to: emailMatch,
+                              subject: msg.subject.startsWith('Re:') ? msg.subject : `Re: ${msg.subject}`,
+                              body: `\n\n--- Original Message ---\n${msg.snippet}`
+                            });
+                          }}
+                          className="text-[10px] font-bold text-sky-700 hover:underline shrink-0"
+                        >
+                          Reply
+                        </button>
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">From: {msg.from}</div>
+                      <p className="text-[11px] text-slate-600 line-clamp-2">{msg.snippet}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Persistent Outbound Gmail Audit Logs */}
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">Persistent Gmail Audit Log</h3>
+              <span className="text-[11px] text-slate-500">{gmailLogs.length} recorded send attempt(s)</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-slate-600">
+                <thead className="bg-slate-50 text-slate-700 uppercase font-bold text-[10px] border-b border-slate-200">
+                  <tr>
+                    <th className="p-3.5">Timestamp</th>
+                    <th className="p-3.5">Recipient</th>
+                    <th className="p-3.5">Subject &amp; Ref</th>
+                    <th className="p-3.5">Status</th>
+                    <th className="p-3.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {gmailLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="p-8 text-center text-slate-400">
+                        No Gmail dispatches logged yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    gmailLogs.map((log: any) => (
+                      <tr key={log.id}>
+                        <td className="p-3.5 whitespace-nowrap text-[11px]">
+                          {new Date(log.createdAt).toLocaleString('en-AU')}
+                        </td>
+                        <td className="p-3.5 font-semibold text-slate-900">{log.recipientEmail}</td>
+                        <td className="p-3.5">
+                          <div className="font-semibold text-slate-800">{log.subject}</div>
+                          {log.relatedReference && (
+                            <div className="font-mono text-[10px] text-slate-400">{log.relatedReference}</div>
+                          )}
+                          {log.errorMessage && (
+                            <div className="text-[10px] text-rose-600 mt-0.5">{log.errorMessage}</div>
+                          )}
+                        </td>
+                        <td className="p-3.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              log.status === 'sent' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {log.status}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGmailCompose({
+                                to: log.recipientEmail || '',
+                                recipientName: log.recipientName || '',
+                                relatedReference: log.relatedReference || '',
+                                subject: log.subject || '',
+                                body: `Follow-up regarding ${log.subject}${log.relatedReference ? ` (${log.relatedReference})` : ''}.`,
+                                action: 'resend'
+                              });
+                              setShowGmailConfirmModal(true);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Resend</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 9. OPERATIONAL SECTIONS (CALLS, SMS, APPOINTMENTS, INTEGRATIONS, SECURITY LOGS) */}
+      {(activeTab === 'calls' ||
+        activeTab === 'sms' ||
+        activeTab === 'appointments' ||
+        activeTab === 'integrations' ||
+        activeTab === 'securityLogs') && (
+        <AdminOperationsTabs section={activeTab} />
+      )}
+
       {/* Status Update Modal (Repairs, Upgrades & PC Orders) */}
       {(selectedRequest || selectedOrder) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
@@ -1829,6 +2574,16 @@ export const AdminPage: React.FC = () => {
                       <option key={st} value={st}>{st}</option>
                     ))}
                     <option value="Cancelled">Cancelled</option>
+                  </select>
+                ) : selectedRequest?.repairCategory ? (
+                  <select
+                    value={newStatus}
+                    onChange={(e) => setNewStatus(e.target.value)}
+                    className="w-full p-2.5 border border-slate-300 rounded-xl font-medium"
+                  >
+                    {REPAIR_STAGES.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
                   </select>
                 ) : (
                   <select
@@ -2126,6 +2881,89 @@ export const AdminPage: React.FC = () => {
         onClose={() => setOperationsOrderId(null)}
         onOrderUpdated={() => fetchAdminData()}
       />
+
+      {/* Full 8-Stage Repair Operations, Quotes, Parts, Collection & Gmail Notifications Modal */}
+      <AdminRepairOperationsModal
+        repair={(adminData?.repairRequests || []).find((r: any) => r.id === selectedRepairOpsId) || null}
+        onClose={() => setSelectedRepairOpsId(null)}
+        onUpdated={() => fetchAdminData()}
+        onRequireGmailConnect={() => {
+          setSelectedRepairOpsId(null);
+          setActiveTab('gmail');
+        }}
+      />
+
+      {/* Explicit Mandatory Pre-Send Gmail Confirmation Modal */}
+      {showGmailConfirmModal && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <div className="text-[10px] font-black uppercase text-amber-600 tracking-wider">
+                  Explicit Gmail Dispatch Confirmation
+                </div>
+                <h3 className="text-base font-black text-slate-900 mt-0.5">
+                  Confirm Outbound Email via {gmailAccount || ADMIN_EMAIL}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={sendingGmail}
+                onClick={() => setShowGmailConfirmModal(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+              <div>
+                <span className="font-bold text-slate-600">To:</span>{' '}
+                <span className="font-mono font-bold text-slate-900">{gmailCompose.to}</span>
+              </div>
+              {gmailCompose.relatedReference && (
+                <div>
+                  <span className="font-bold text-slate-600">Reference:</span>{' '}
+                  <span className="font-mono text-slate-900">{gmailCompose.relatedReference}</span>
+                </div>
+              )}
+              <div>
+                <span className="font-bold text-slate-600">Subject:</span>{' '}
+                <span className="font-semibold text-slate-900">{gmailCompose.subject}</span>
+              </div>
+              <div className="border-t border-slate-200 pt-2 whitespace-pre-line text-slate-700 leading-relaxed max-h-44 overflow-y-auto">
+                {gmailCompose.body}
+              </div>
+            </div>
+
+            {!gmailToken && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                No active Gmail OAuth token detected. Sending will log an authentic failure unless you connect Gmail OAuth first.
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={sendingGmail}
+                onClick={() => setShowGmailConfirmModal(false)}
+                className="px-4 py-2 font-bold text-slate-600 hover:text-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={sendingGmail}
+                onClick={executeConfirmedGmailSend}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black flex items-center gap-1.5"
+              >
+                {sendingGmail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>{sendingGmail ? 'Sending...' : 'Confirm & Send via Gmail'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

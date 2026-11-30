@@ -6,7 +6,6 @@ import {
   Wrench,
   Minus,
   Plus,
-  ExternalLink,
   Tag,
   Check
 } from 'lucide-react';
@@ -14,7 +13,6 @@ import {
   BUILDER_PARTS,
   BUILDER_CATEGORIES,
   BuilderPart,
-  getPartCentreComUrl,
   isPublishedVerifiedPart,
   isVerifiedNonPlaceholderImage
 } from '../data/builderCatalog.ts';
@@ -22,6 +20,7 @@ import { formatAud } from '../utils/pricing.ts';
 import { useCart } from '../context/CartContext.tsx';
 import { ProductImageWithPreview } from '../components/ProductImageWithPreview.tsx';
 import { CheaperPriceCheckerModal } from '../components/CheaperPriceCheckerModal.tsx';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface ComponentsPageProps {
   selectedId?: string;
@@ -37,6 +36,14 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'name'>('price_asc');
+
+  // Structured attribute filters
+  const [socketFilter, setSocketFilter] = useState<string>('ALL');
+  const [ramTypeFilter, setRamTypeFilter] = useState<string>('ALL');
+  const [formFactorFilter, setFormFactorFilter] = useState<string>('ALL');
+  const [brandFilter, setBrandFilter] = useState<string>('ALL');
+  const [maxPriceFilter, setMaxPriceFilter] = useState<string>('ALL');
+
   const [detailQty, setDetailQty] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [priceCheckerPart, setPriceCheckerPart] = useState<BuilderPart | null>(null);
@@ -44,18 +51,15 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/catalogue/published')
-      .then((r) => r.json())
-      .then((data) => {
-        if (active && data.success) {
-          const map: Record<string, any> = {};
-          (data.products || []).forEach((p: any) => {
-            map[p.id] = p;
-          });
-          setPublishedServerProducts(map);
-        }
-      })
-      .catch(() => {});
+    safeFetchJson('/api/catalogue/published').then((res) => {
+      if (active && res.ok && res.data?.success) {
+        const map: Record<string, any> = {};
+        (res.data.products || []).forEach((p: any) => {
+          map[p.id || p.productId] = p;
+        });
+        setPublishedServerProducts(map);
+      }
+    });
     return () => {
       active = false;
     };
@@ -69,15 +73,19 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
         ? {
             ...part,
             price: typeof srv.price === 'number' ? srv.price : part.price,
-            centreComUrl: srv.centreComUrl || part.centreComUrl,
-            centreComUrlVerified: Boolean(srv.centreComUrlVerified),
             image: srv.image || part.image,
+            undersideImageUrl: srv.undersideImageUrl || part.undersideImageUrl || null,
             published: Boolean(srv.published),
             imageReviewStatus: srv.imageReviewStatus,
             imageSource: srv.imageSource,
             isBoxPhoto: Boolean(srv.isBoxPhoto),
             priceStatus: 'current',
-            stockStatus: 'in_stock'
+            stockStatus: srv.stockStatus || 'in_stock',
+            socket: (srv.socket as any) || part.socket,
+            ramType: (srv.ramType as any) || part.ramType,
+            formFactor: (srv.formFactor as any) || part.formFactor,
+            wattage: typeof srv.wattage === 'number' && srv.wattage > 0 ? srv.wattage : part.wattage,
+            specs: { ...(part.specs || {}), ...(srv.specs || {}) }
           }
         : part;
       if (isPublishedVerifiedPart(merged)) {
@@ -89,22 +97,24 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
         const candidate: BuilderPart = {
           id,
           name: srv.name,
-          brand: srv.brand || 'Centre Com',
+          brand: srv.brand || 'QTR Verified',
           category: srv.category,
           platform: 'Both',
           price: Number(srv.price || 0),
           image: srv.image || '',
-          wattage: 0,
-          centreComUrl: srv.centreComUrl,
-          centreComUrlVerified: Boolean(srv.centreComUrlVerified),
+          undersideImageUrl: srv.undersideImageUrl || null,
+          wattage: Number(srv.wattage || 0),
+          socket: srv.socket,
+          ramType: srv.ramType,
+          formFactor: srv.formFactor,
           published: Boolean(srv.published),
           imageReviewStatus: srv.imageReviewStatus,
           imageSource: srv.imageSource,
           isBoxPhoto: Boolean(srv.isBoxPhoto),
           priceStatus: 'current',
-          stockStatus: 'in_stock',
+          stockStatus: srv.stockStatus || 'in_stock',
           specs: srv.specs || {},
-          description: `${srv.brand || ''} ${srv.name}`.trim()
+          description: srv.description || `${srv.brand || ''} ${srv.name}`.trim()
         };
         if (isPublishedVerifiedPart(candidate)) {
           byId.set(id, candidate);
@@ -122,6 +132,44 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
     return counts;
   }, [publishedParts]);
 
+  const filterOptions = useMemo(() => {
+    const sockets = new Set<string>();
+    const ramTypes = new Set<string>();
+    const formFactors = new Set<string>();
+    const brands = new Set<string>();
+    for (const p of publishedParts) {
+      if (p.socket) sockets.add(p.socket);
+      if (p.ramType) ramTypes.add(p.ramType);
+      if (p.formFactor) formFactors.add(p.formFactor);
+      if (p.brand) brands.add(p.brand);
+    }
+    return {
+      sockets: Array.from(sockets).sort(),
+      ramTypes: Array.from(ramTypes).sort(),
+      formFactors: Array.from(formFactors).sort(),
+      brands: Array.from(brands).sort()
+    };
+  }, [publishedParts]);
+
+  const hasActiveFilters =
+    selectedCategory !== 'ALL' ||
+    searchQuery.trim() !== '' ||
+    socketFilter !== 'ALL' ||
+    ramTypeFilter !== 'ALL' ||
+    formFactorFilter !== 'ALL' ||
+    brandFilter !== 'ALL' ||
+    maxPriceFilter !== 'ALL';
+
+  const clearAllFilters = () => {
+    setSelectedCategory('ALL');
+    setSearchQuery('');
+    setSocketFilter('ALL');
+    setRamTypeFilter('ALL');
+    setFormFactorFilter('ALL');
+    setBrandFilter('ALL');
+    setMaxPriceFilter('ALL');
+  };
+
   const detailPart: BuilderPart | undefined = selectedId
     ? publishedParts.find((p) => p.id === selectedId)
     : undefined;
@@ -129,6 +177,21 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   const filteredParts = useMemo(() => {
     let list = publishedParts.filter((p) => {
       if (selectedCategory !== 'ALL' && p.category !== selectedCategory) return false;
+      if (socketFilter !== 'ALL') {
+        const specSocket = p.socket || String(p.specs?.Socket || '');
+        if (!specSocket.toUpperCase().includes(socketFilter.toUpperCase())) return false;
+      }
+      if (ramTypeFilter !== 'ALL') {
+        const specRam = p.ramType || String(p.specs?.Type || p.specs?.Memory || '');
+        if (!specRam.toUpperCase().includes(ramTypeFilter.toUpperCase())) return false;
+      }
+      if (formFactorFilter !== 'ALL') {
+        const specFf = p.formFactor || String(p.specs?.['Form Factor'] || '');
+        if (!specFf.toLowerCase().includes(formFactorFilter.toLowerCase())) return false;
+      }
+      if (brandFilter !== 'ALL' && p.brand !== brandFilter) return false;
+      if (maxPriceFilter !== 'ALL' && p.price > Number(maxPriceFilter)) return false;
+
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const hay = `${p.name} ${p.brand} ${p.category} ${p.description} ${Object.values(p.specs || {}).join(' ')}`.toLowerCase();
@@ -145,7 +208,17 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
       list = [...list].sort((a, b) => a.name.localeCompare(b.name));
     }
     return list;
-  }, [publishedParts, selectedCategory, searchQuery, sortBy]);
+  }, [
+    publishedParts,
+    selectedCategory,
+    socketFilter,
+    ramTypeFilter,
+    formFactorFilter,
+    brandFilter,
+    maxPriceFilter,
+    searchQuery,
+    sortBy
+  ]);
 
   // COMPONENT DETAIL VIEW (/components/:id)
   if (selectedId) {
@@ -165,7 +238,6 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
       );
     }
 
-    const centreUrl = getPartCentreComUrl(detailPart);
     const catMeta = BUILDER_CATEGORIES.find((c) => c.category === detailPart.category);
 
     const handleAddDetailToCart = () => {
@@ -243,6 +315,7 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
               <div className="flex items-center justify-center rounded-md border border-slate-200 bg-slate-50 p-8">
                 <ProductImageWithPreview
                   src={detailPart.image}
+                  undersideSrc={detailPart.undersideImageUrl || null}
                   alt={detailPart.name}
                   name={detailPart.name}
                   category={detailPart.category}
@@ -324,18 +397,9 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
             )}
 
             <div className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-4 text-[12.5px]">
-              {centreUrl ? (
-                <a
-                  href={centreUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-semibold text-brand-blue hover:text-navy"
-                >
-                  View direct Centre Com product page <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              ) : (
-                <span className="text-slate-600">Indicative supplier reference — awaiting direct Centre Com URL verification</span>
-              )}
+              <span className="font-semibold text-slate-700">
+                PC components sourced from Centre Com. Verified QTR Catalogue Pricing (AUD inc. GST).
+              </span>
               <button
                 type="button"
                 onClick={() => setPriceCheckerPart(detailPart)}
@@ -357,10 +421,10 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
               </div>
 
               <div className="mt-3 flex flex-wrap gap-2">
-                {detailPart.priceStatus === 'current' && detailPart.centreComUrlVerified ? (
+                {detailPart.published && detailPart.priceStatus === 'current' ? (
                   <span className="inline-flex items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    Verified Centre Com price
+                    Verified QTR Catalogue Pricing
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">
@@ -435,15 +499,13 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                   <dd className="font-semibold text-navy">{detailPart.brand}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
+                  <dt className="text-slate-500">Sourcing</dt>
+                  <dd className="font-semibold text-navy">Centre Com</dd>
+                </div>
+                <div className="flex justify-between gap-3">
                   <dt className="text-slate-500">Availability</dt>
                   <dd className="font-semibold text-navy">
                     {detailPart.stockStatus === 'unavailable' ? 'Check availability' : 'Order enquiry'}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-slate-500">Price checked</dt>
-                  <dd className="font-semibold text-navy">
-                    {detailPart.lastPriceCheck ? detailPart.lastPriceCheck.slice(0, 10) : 'Indicative'}
                   </dd>
                 </div>
               </dl>
@@ -495,8 +557,7 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
             Individual PC parts and hardware
           </h1>
           <p className="mt-4 max-w-2xl text-[14.5px] leading-relaxed text-slate-600">
-            Every processor, graphics card, memory kit and power supply listed individually. Verified supplier prices are
-            labelled; indicative parts are marked as estimates until checked.
+            Every published processor, graphics card, memory kit, peripheral, and power supply with verified photography and Australian AUD pricing. PC components sourced from Centre Com.
           </p>
         </div>
       </div>
@@ -545,137 +606,224 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
             </div>
           </aside>
 
-          <div className="min-w-0 flex-1">
-            <div className="mb-6 flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative flex-1 sm:max-w-[340px]">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-slate-400" />
-                <input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search parts, brands or specs"
-                  aria-label="Search components"
-                  className="h-10 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-[13px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
-                />
+          <div className="min-w-0 flex-1 space-y-5">
+            {/* Search & Attribute Filter Bar */}
+            <div className="space-y-3 rounded-md border border-slate-200 bg-white p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1 sm:max-w-[360px]">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-slate-400" />
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search parts, brands or specs"
+                    aria-label="Search components"
+                    className="h-10 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-[13px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-[12px] text-slate-500">
+                    {filteredParts.length} component{filteredParts.length === 1 ? '' : 's'}
+                  </span>
+                  <select
+                    aria-label="Sort components"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="h-10 w-[160px] rounded-md border border-slate-300 bg-white px-3 text-[12.5px] font-medium text-navy focus:border-brand-blue focus:outline-none"
+                  >
+                    <option value="price_asc">Price ↑</option>
+                    <option value="price_desc">Price ↓</option>
+                    <option value="name">Name A–Z</option>
+                  </select>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="hidden text-[12px] text-slate-500 sm:inline">
-                  {filteredParts.length} component{filteredParts.length === 1 ? '' : 's'}
-                </span>
+
+              <div className="grid gap-2 pt-2 border-t border-slate-100 sm:grid-cols-2 lg:grid-cols-5">
                 <select
-                  aria-label="Sort components"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
-                  className="h-10 w-[160px] rounded-md border border-slate-300 bg-white px-3 text-[12.5px] font-medium text-navy focus:border-brand-blue focus:outline-none"
+                  aria-label="Filter by socket"
+                  value={socketFilter}
+                  onChange={(e) => setSocketFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
                 >
-                  <option value="price_asc">Price ↑</option>
-                  <option value="price_desc">Price ↓</option>
-                  <option value="name">Name A–Z</option>
+                  <option value="ALL">Socket: All</option>
+                  {filterOptions.sockets.map((s) => (
+                    <option key={s} value={s}>Socket: {s}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by memory generation"
+                  value={ramTypeFilter}
+                  onChange={(e) => setRamTypeFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Memory: All (DDR4/DDR5)</option>
+                  {filterOptions.ramTypes.map((r) => (
+                    <option key={r} value={r}>Memory: {r}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by form factor"
+                  value={formFactorFilter}
+                  onChange={(e) => setFormFactorFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Form Factor: All</option>
+                  {filterOptions.formFactors.map((ff) => (
+                    <option key={ff} value={ff}>{ff}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by brand"
+                  value={brandFilter}
+                  onChange={(e) => setBrandFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Brand: All</option>
+                  {filterOptions.brands.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by max price"
+                  value={maxPriceFilter}
+                  onChange={(e) => setMaxPriceFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Max Price: Any</option>
+                  <option value="150">Under A$150</option>
+                  <option value="300">Under A$300</option>
+                  <option value="600">Under A$600</option>
+                  <option value="1200">Under A$1,200</option>
                 </select>
               </div>
+
+              {hasActiveFilters && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="text-[11.5px] font-semibold text-brand-blue hover:text-navy"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              )}
             </div>
 
             {filteredParts.length === 0 ? (
               <div className="rounded-md border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
                 <p className="font-heading text-[16px] font-bold text-navy">
-                  No verified published components in this view yet
+                  No verified published components match those filters
                 </p>
                 <p className="mx-auto mt-2 max-w-lg text-[13px] leading-relaxed text-slate-600">
-                  Every public component listing requires a verified direct Centre Com product page and an approved
-                  unpackaged product photograph from our Admin Photo Review Queue. Or configure a build with your own
-                  supplied parts in the Custom PC Builder.
+                  Every public component listing requires an approved unpackaged product photograph and verified Centre Com pricing. Try clearing your filters or configure a build in the Custom PC Builder.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('builder')}
-                  className="mt-5 inline-flex h-10 items-center rounded-md bg-navy px-4 text-[12.5px] font-semibold text-white hover:bg-navy-800"
-                >
-                  Open Custom PC Builder
-                </button>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="inline-flex h-10 items-center rounded-md border border-slate-300 bg-white px-4 text-[12.5px] font-semibold text-navy hover:bg-slate-50"
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('builder')}
+                    className="inline-flex h-10 items-center rounded-md bg-navy px-4 text-[12.5px] font-semibold text-white hover:bg-navy-800"
+                  >
+                    Open Custom PC Builder
+                  </button>
+                </div>
               </div>
             ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {filteredParts.map((part) => {
-                const isVerified = Boolean(part.centreComUrlVerified) && part.priceStatus === 'current';
-                return (
-                  <div
-                    key={part.id}
-                    className="flex flex-col rounded-md border border-slate-200 bg-white p-4 transition hover:border-slate-300 hover:shadow-card"
-                  >
-                    <a
-                      href={`/components/${part.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        onNavigate('component-detail', { id: part.id });
-                      }}
-                      className="flex items-start gap-3.5 text-left"
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredParts.map((part) => {
+                  const isVerified = Boolean(part.published) && part.priceStatus === 'current';
+                  return (
+                    <div
+                      key={part.id}
+                      className="flex flex-col rounded-md border border-slate-200 bg-white p-4 transition hover:border-slate-300 hover:shadow-card"
                     >
-                      <ProductImageWithPreview
-                        src={part.image}
-                        alt={part.name}
-                        name={part.name}
-                        category={part.category}
-                        specs={part.specs}
-                        thumbnailClassName="w-14 h-14 object-contain rounded-md"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-brand-blue">
-                          {part.brand}
-                        </p>
-                        <h3 className="mt-0.5 font-heading text-[14px] font-bold leading-snug text-navy hover:text-brand-blue">
-                          {part.name}
-                        </h3>
-                        <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-slate-600">
-                          {part.description}
-                        </p>
-                      </div>
-                    </a>
+                      <a
+                        href={`/components/${part.id}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigate('component-detail', { id: part.id });
+                        }}
+                        className="flex items-start gap-3.5 text-left"
+                      >
+                        <ProductImageWithPreview
+                          src={part.image}
+                          alt={part.name}
+                          name={part.name}
+                          category={part.category}
+                          specs={part.specs}
+                          thumbnailClassName="w-14 h-14 object-contain rounded-md"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-brand-blue">
+                            {part.brand}
+                          </p>
+                          <h3 className="mt-0.5 font-heading text-[14px] font-bold leading-snug text-navy hover:text-brand-blue">
+                            {part.name}
+                          </h3>
+                          <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-slate-600">
+                            {part.description}
+                          </p>
+                        </div>
+                      </a>
 
-                    <div className="mt-3 flex flex-wrap gap-1">
-                      {Object.entries(part.specs || {})
-                        .slice(0, 3)
-                        .map(([specKey, badge]) => (
+                      <div className="mt-3 flex flex-wrap gap-1">
+                        {Object.entries(part.specs || {})
+                          .slice(0, 3)
+                          .map(([specKey, badge]) => (
+                            <span
+                              key={specKey}
+                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                            >
+                              {badge}
+                            </span>
+                          ))}
+                      </div>
+
+                      <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5 mt-4">
+                        <div>
+                          <p className="font-heading text-[16px] font-extrabold text-navy">{formatAud(part.price)}</p>
                           <span
-                            key={specKey}
-                            className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                            className={`inline-block text-[9.5px] font-bold uppercase tracking-wider ${
+                              isVerified ? 'text-emerald-700' : 'text-slate-500'
+                            }`}
                           >
-                            {badge}
+                            {isVerified ? 'VERIFIED' : 'REVIEW'}
                           </span>
-                        ))}
-                    </div>
+                        </div>
 
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5 mt-4">
-                      <div>
-                        <p className="font-heading text-[16px] font-extrabold text-navy">{formatAud(part.price)}</p>
-                        <span
-                          className={`inline-block text-[9.5px] font-bold uppercase tracking-wider ${
-                            isVerified ? 'text-emerald-700' : 'text-slate-500'
-                          }`}
-                        >
-                          {isVerified ? 'VERIFIED' : 'REVIEW'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('component-detail', { id: part.id })}
-                          className="inline-flex h-8 items-center rounded border border-slate-300 px-2.5 text-[11.5px] font-semibold text-navy hover:bg-slate-50"
-                        >
-                          Details
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => addComponentToCart(part, 1)}
-                          className="inline-flex h-8 items-center rounded bg-navy px-3 text-[11.5px] font-semibold text-white hover:bg-navy-800"
-                        >
-                          Add
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('component-detail', { id: part.id })}
+                            className="inline-flex h-8 items-center rounded border border-slate-300 px-2.5 text-[11.5px] font-semibold text-navy hover:bg-slate-50"
+                          >
+                            Details
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => addComponentToCart(part, 1)}
+                            className="inline-flex h-8 items-center rounded bg-navy px-3 text-[11.5px] font-semibold text-white hover:bg-navy-800"
+                          >
+                            Add
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>

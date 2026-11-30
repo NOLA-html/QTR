@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { REPAIR_SERVICES } from '../data/servicesData.ts';
 import { AddToCalendarButton } from '../components/AddToCalendarButton.tsx';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface ComputerServicePageProps {
   initialTab?: 'repair' | 'upgrade';
@@ -147,18 +148,17 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
         additionalNotes: repairAdditionalNotes
       };
 
-      const res = await fetch('/api/repairs', {
+      const res = await safeFetchJson('/api/repairs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Server error while submitting repair request');
+      if (!res.ok || !res.data?.success) {
+        throw new Error(res.error || res.data?.error || 'Server error while submitting repair request');
       }
 
-      setRepairSuccessData(data);
+      setRepairSuccessData(res.data);
     } catch (err: any) {
       console.error('Repair request submission error:', err);
       setRepairError(err.message || 'Could not save repair request. Please try again.');
@@ -208,18 +208,17 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
         additionalNotes: upgNotes
       };
 
-      const res = await fetch('/api/upgrades', {
+      const res = await safeFetchJson('/api/upgrades', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Server error while submitting upgrade enquiry');
+      if (!res.ok || !res.data?.success) {
+        throw new Error(res.error || res.data?.error || 'Server error while submitting upgrade enquiry');
       }
 
-      setUpgSuccessData(data);
+      setUpgSuccessData(res.data);
     } catch (err: any) {
       console.error('Upgrade request error:', err);
       setUpgError(err.message || 'Could not save upgrade request. Please try again.');

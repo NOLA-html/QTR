@@ -36,6 +36,7 @@ export interface BuilderPart {
   platform: 'AMD' | 'Intel' | 'Both';
   price: number;
   image: string;
+  undersideImageUrl?: string | null;
   wattage: number;
   centreComUrl?: string;
   centreComUrlVerified?: boolean;
@@ -92,7 +93,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/amd-ryzen-3-4100"
   },
   {
     "id": "cpu-r5-5600x",
@@ -259,7 +261,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/amd-ryzen-9-7900x"
   },
   {
     "id": "cpu-r9-9900x",
@@ -286,7 +289,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/amd-ryzen-9-9900x"
   },
   {
     "id": "cpu-i3-14100",
@@ -313,7 +317,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/intel-core-i3-14100"
   },
   {
     "id": "cpu-i5-12400f",
@@ -367,7 +372,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/intel-core-i5-14600kf"
   },
   {
     "id": "cpu-i7-14700k",
@@ -393,7 +399,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/intel-core-i7-14700k"
   },
   {
     "id": "cpu-i9-14900kf",
@@ -419,7 +426,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/intel-core-i9-14900kf"
   },
   {
     "id": "cpu-cu7-265k",
@@ -445,7 +453,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/intel-core-ultra-7-265k"
   },
   {
     "id": "cpu-cu9-285k",
@@ -471,7 +480,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/intel-core-ultra-9-285k"
   },
   {
     "id": "mb-msi-b650m-gaming-plus",
@@ -480,7 +490,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "AMD",
     "price": 229,
-    "image": "",
+    "image": "/images/centrecom/mb-msi-b650m-gaming-plus.webp",
     "wattage": 30,
     "socket": "AM5",
     "chipset": "B650",
@@ -498,11 +508,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Networking": "Wi-Fi 6E + 2.5Gb LAN"
     },
     "description": "Compact AM5 Micro-ATX board with heavy VRM heatsinks, Lightning Gen 4 M.2 Shield Frozr, and Wi-Fi 6E.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/msi-b650m-gaming-plus-wifi-ddr5-am5-micro-atx"
   },
   {
     "id": "mb-asus-tuf-b650em-plus",
@@ -511,7 +522,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "AMD",
     "price": 269,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-tuf-b650em-plus.png",
     "wattage": 30,
     "socket": "AM5",
     "chipset": "B650E",
@@ -529,11 +540,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "PCIe Slots": "PCIe 5.0 x16"
     },
     "description": "Rugged TUF Gaming Micro-ATX platform featuring PCIe 5.0 graphics lane bandwidth and integrated Wi-Fi.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b650em-plus-wifi-am5-micro-atx"
   },
   {
     "id": "mb-asus-tuf-b650e-plus",
@@ -542,7 +554,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "AMD",
     "price": 319,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-tuf-b650e-plus.png",
     "wattage": 35,
     "socket": "AM5",
     "chipset": "B650E",
@@ -560,11 +572,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "PCIe Slots": "PCIe 5.0 x16 + Gen 5 M.2"
     },
     "description": "Full ATX B650E board bringing PCIe 5.0 expansion, triple M.2 slots, and 2.5Gb Ethernet.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b650e-plus-wifi-am5-atx"
   },
   {
     "id": "mb-asus-b850m-e",
@@ -573,7 +586,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "AMD",
     "price": 209,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-b850m-e.png",
     "wattage": 30,
     "socket": "AM5",
     "chipset": "B850",
@@ -592,11 +605,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Networking": "Wi-Fi 6E + 2.5Gb Ethernet"
     },
     "description": "Military-grade TUF components, PCIe 5.0 graphics support, and dual M.2 heatsinks on the AM5 platform.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b850m-e-wifi"
   },
   {
     "id": "mb-sapphire-nitro-b850m",
@@ -628,7 +642,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/sapphire-nitro-b850m-wi-fi-6"
   },
   {
     "id": "mb-msi-b850-tomahawk",
@@ -659,7 +674,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-mag-b850-tomahawk-max-wifi-am5-atx"
   },
   {
     "id": "mb-msi-b650-gaming-plus",
@@ -691,7 +707,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-b650-gaming-plus-wifi"
   },
   {
     "id": "mb-msi-x870e-tomahawk",
@@ -722,7 +739,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-mag-x870e-tomahawk-max-wifi-am5-atx"
   },
   {
     "id": "mb-asus-x670e-strix",
@@ -731,7 +749,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "AMD",
     "price": 699,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-x670e-strix.png",
     "wattage": 50,
     "socket": "AM5",
     "chipset": "X670E",
@@ -750,11 +768,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "VRM": "18 + 2 Power Stages (110A)"
     },
     "description": "Enthusiast X670E powerhouse with dual PCIe 5.0 x16 slots, onboard Q-Code display, and premium audio.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-rog-strix-x670e-e-gaming-wifi"
   },
   {
     "id": "mb-asus-b550m-a",
@@ -763,7 +782,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "AMD",
     "price": 129,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-b550m-a.png",
     "wattage": 20,
     "socket": "AM4",
     "chipset": "B550",
@@ -782,11 +801,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Networking": "Wi-Fi 6 + Bluetooth 5.2"
     },
     "description": "Cost-effective AM4 motherboard equipped with on-board Wi-Fi II and dual M.2 support.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-prime-b550m-a-wifi-ii"
   },
   {
     "id": "mb-msi-b550-tomahawk",
@@ -817,7 +837,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-mag-b550-tomahawk"
   },
   {
     "id": "mb-msi-b760m-d4",
@@ -848,7 +869,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-pro-b760m-a-wifi-ddr4"
   },
   {
     "id": "mb-msi-b760-tomahawk-d5",
@@ -879,7 +901,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-mag-b760-tomahawk-wifi-ddr5-lga1700-atx"
   },
   {
     "id": "mb-asus-b760-plus-d5",
@@ -888,7 +911,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "Intel",
     "price": 289,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-b760-plus-d5.png",
     "wattage": 30,
     "socket": "LGA1700",
     "chipset": "B760",
@@ -906,11 +929,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "PCIe Slots": "PCIe 5.0 x16 SafeSlot Core+"
     },
     "description": "ATX military-style board featuring DDR5 high-speed memory support and front USB 3.2 Gen 2 Type-C.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-tuf-gaming-b760-plus-wifi-ddr5"
   },
   {
     "id": "mb-msi-z790-tomahawk",
@@ -941,7 +965,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-mag-z790-tomahawk-max-wifi"
   },
   {
     "id": "mb-asus-tuf-z890-plus",
@@ -950,7 +975,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "Intel",
     "price": 459,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-tuf-z890-plus.webp",
     "wattage": 45,
     "socket": "LGA1851",
     "chipset": "Z890",
@@ -968,11 +993,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Wi-Fi": "Wi-Fi 7 + Thunderbolt 4"
     },
     "description": "Durable Arrow Lake ATX foundation with reinforced PCIe 5.0 slot, Thunderbolt 4 Type-C, and Wi-Fi 7.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-tuf-gaming-z890-plus-wifi-lga1851-atx"
   },
   {
     "id": "mb-asus-z890e-strix",
@@ -981,7 +1007,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "Intel",
     "price": 729,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-z890e-strix.png",
     "wattage": 55,
     "socket": "LGA1851",
     "chipset": "Z890",
@@ -999,11 +1025,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "M.2 / USB": "7 x M.2 Slots + Dual Thunderbolt 4 + Wi-Fi 7"
     },
     "description": "Enthusiast ROG Strix Z890 flagship engineered for maximum storage density, Core Ultra 9 power delivery, and AI cooling.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-rog-strix-z890-e-gaming-wifi-lga1851-atx"
   },
   {
     "id": "mb-asus-z890-strix",
@@ -1012,7 +1039,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "motherboard",
     "platform": "Intel",
     "price": 599,
-    "image": "",
+    "image": "/images/centrecom/mb-asus-z890-strix.png",
     "wattage": 50,
     "socket": "LGA1851",
     "chipset": "Z890",
@@ -1031,11 +1058,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Wi-Fi": "Wi-Fi 7"
     },
     "description": "Next-gen LGA1851 flagship with Wi-Fi 7, Thunderbolt 4, and PCIe 5.0 M.2 lanes for Intel Core Ultra 200 series.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-rog-strix-z890-f-gaming-wifi"
   },
   {
     "id": "mb-msi-z890-tomahawk",
@@ -1066,7 +1094,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-mag-z890-tomahawk-wifi"
   },
   {
     "id": "ram-gskill-16-d4",
@@ -1075,7 +1104,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "ram",
     "platform": "Both",
     "price": 199,
-    "image": "",
+    "image": "/images/centrecom/ram-gskill-16-d4.jpg",
     "wattage": 15,
     "ramType": "DDR4",
     "stockStatus": "in_stock",
@@ -1088,11 +1117,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "RGB": "Yes (Customizable Aura)"
     },
     "description": "Tight CL16 timings ideal for low memory latency on Ryzen 5000 and Intel 12th/13th Gen DDR4.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/g-skill-trident-z-rgb-16gb-2-8gb-ddr4-3600-cl16"
   },
   {
     "id": "ram-corsair-16-d4",
@@ -1116,7 +1146,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-vengeance-lpx-16gb-2-8gb-ddr4-3200"
   },
   {
     "id": "ram-lexar-thor-16-d5",
@@ -1141,7 +1172,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/lexar-thor-g2-16gb-2-8gb-ddr5-6000-cl38"
   },
   {
     "id": "ram-patriot-16-d5",
@@ -1166,7 +1198,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/patriot-viper-venom-16gb-1-16gb-ddr5-6000-cl30"
   },
   {
     "id": "ram-corsair-32-d5",
@@ -1191,7 +1224,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-vengeance-32gb-2-16gb-ddr5-6000-cl30"
   },
   {
     "id": "ram-gskill-z5-32-d5",
@@ -1216,7 +1250,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/g-skill-trident-z5-neox-rgb-32gb-2-16gb-ddr5-6000-cl30-white"
   },
   {
     "id": "ram-klevv-32-d5",
@@ -1241,7 +1276,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/klevv-fit-v-32gb-2-16gb-ddr5-6000-cl28"
   },
   {
     "id": "ram-corsair-64-d5",
@@ -1293,7 +1329,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/palit-geforce-rtx-5050-dual-8gb-gddr6"
   },
   {
     "id": "gpu-asus-5050",
@@ -1319,7 +1356,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/asus-dual-geforce-rtx-5050-8gb-oc-gddr6"
   },
   {
     "id": "gpu-palit-3060",
@@ -1345,7 +1383,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/palit-geforce-rtx-3060-infinity-2-oc-12gb-gddr6"
   },
   {
     "id": "gpu-gigabyte-rx7600",
@@ -1370,7 +1409,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/gigabyte-radeon-rx-7600-gaming-oc-8gb-gddr6"
   },
   {
     "id": "gpu-xfx-rx7600",
@@ -1422,7 +1462,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/asus-dual-geforce-rtx-5060-8gb-gddr7-evo-oc"
   },
   {
     "id": "gpu-inno3d-5060ti",
@@ -1447,7 +1488,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/inno3d-geforce-rtx-5060-ti-twin-x2-16gb-gddr7"
   },
   {
     "id": "gpu-asus-9060xt",
@@ -1472,7 +1514,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/asus-dual-radeon-rx-9060-xt-16gb-gddr6"
   },
   {
     "id": "gpu-sapphire-9060xt-pure",
@@ -1497,7 +1540,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/sapphire-radeon-rx-9060-xt-pure-oc-16gb-gddr6"
   },
   {
     "id": "gpu-sapphire-9070xt-pulse",
@@ -1522,7 +1566,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/sapphire-radeon-rx-9070-xt-pulse-16gb-gddr6"
   },
   {
     "id": "gpu-sapphire-9070xt-pure",
@@ -1547,7 +1592,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/sapphire-radeon-rx-9070-xt-pure-16gb-gddr6"
   },
   {
     "id": "gpu-powercolor-9070xt",
@@ -1573,7 +1619,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/powercolor-radeon-reaper-rx-9070-xt-16gb-gddr6"
   },
   {
     "id": "gpu-rtx4060-asus",
@@ -1598,7 +1645,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/asus-dual-geforce-rtx-4060-evo-oc-8gb"
   },
   {
     "id": "gpu-rtx4070-super",
@@ -1623,7 +1671,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/gigabyte-geforce-rtx-4070-super-windforce-oc-12gb"
   },
   {
     "id": "gpu-rtx4080-super",
@@ -1648,7 +1697,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/msi-geforce-rtx-4080-super-16g-gaming-x-slim"
   },
   {
     "id": "ssd-biwin-512gb",
@@ -1673,7 +1723,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/biwin-black-opal-nv3500-512gb-pcie-gen-3-m-2"
   },
   {
     "id": "ssd-crucial-e100-1tb",
@@ -1723,7 +1774,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/crucial-t500-1tb-pcie-gen-4-nvme"
   },
   {
     "id": "ssd-samsung-990pro-1tb",
@@ -1774,7 +1826,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/biwin-opal-nv7400-2tb-pcie-gen-4-nvme"
   },
   {
     "id": "ssd-samsung-870evo-2tb",
@@ -1783,7 +1836,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "storage",
     "platform": "Both",
     "price": 269,
-    "image": "",
+    "image": "/images/centrecom/ssd-samsung-870evo-2tb.jpg",
     "wattage": 4,
     "storageType": "2.5\" SATA",
     "stockStatus": "in_stock",
@@ -1795,11 +1848,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Endurance": "1200 TBW"
     },
     "description": "Trusted high-capacity 2.5\" SATA III solid state drive ideal for secondary game libraries and creative scratch data.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/samsung-870-evo-2tb-2-5-sata-iii-ssd"
   },
   {
     "id": "hdd-wd-purple-2tb",
@@ -1824,7 +1878,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/wd-purple-2tb-3-5-sata-iii-desktop-storage-hdd"
   },
   {
     "id": "cooler-amd-wraith",
@@ -1850,7 +1905,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/amd-wraith-stealth-included-with-cpu-"
   },
   {
     "id": "cooler-deepcool-ak400",
@@ -1859,7 +1915,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "cooler",
     "platform": "Both",
     "price": 39,
-    "image": "",
+    "image": "/images/centrecom/cooler-deepcool-ak400.jpg",
     "wattage": 5,
     "coolerType": "air",
     "coolerHeightMm": 155,
@@ -1872,11 +1928,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "TDP Rating": "220W"
     },
     "description": "Clean stealth-black single-tower 120mm cooler with effortless installation and zero RAM slot clearance issues.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/deepcool-ak400-120mm-pwm-air-cooler-black"
   },
   {
     "id": "cooler-montech-nx600",
@@ -1903,7 +1960,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/montech-nx600-argb-dual-tower-cooler-six-heat-pipes-"
   },
   {
     "id": "cooler-thermalright-pa120",
@@ -1912,7 +1970,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "cooler",
     "platform": "Both",
     "price": 65,
-    "image": "",
+    "image": "/images/centrecom/cooler-thermalright-pa120.png",
     "wattage": 10,
     "coolerType": "air",
     "coolerHeightMm": 155,
@@ -1925,11 +1983,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Fans": "Dual 120mm ARGB PWM"
     },
     "description": "Legendary price-to-performance dual-tower air cooler rivaling 240mm liquid units under heavy load.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/thermalright-peerless-assassin-120-se-argb-dual-tower"
   },
   {
     "id": "cooler-arctic-lf3-240",
@@ -1953,7 +2012,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/arctic-liquid-freezer-iii-240-a-rgb"
   },
   {
     "id": "cooler-corsair-titan-240",
@@ -1977,7 +2037,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-icue-link-titan-rx-rgb-240mm-lcd-aio"
   },
   {
     "id": "cooler-asus-lc360",
@@ -2002,7 +2063,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/asus-lc-360-argb-360mm-aio-liquid-cooler"
   },
   {
     "id": "cooler-asus-strix-lc3-360",
@@ -2026,7 +2088,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/asus-rog-strix-lc-iii-360mm-argb-lcd-aio-white"
   },
   {
     "id": "cooler-corsair-titan-360",
@@ -2050,7 +2113,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-icue-link-titan-rx-rgb-360mm-lcd-aio"
   },
   {
     "id": "case-deepcool-matrexx30",
@@ -2083,7 +2147,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/deepcool-matrexx-30-tempered-glass-micro-atx"
   },
   {
     "id": "case-okinos-aqua-uno",
@@ -2092,7 +2157,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "case",
     "platform": "Both",
     "price": 59,
-    "image": "",
+    "image": "/images/centrecom/case-okinos-aqua-uno.jpg",
     "wattage": 10,
     "supportedFormFactors": [
       "Micro-ATX",
@@ -2113,11 +2178,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Max CPU Cooler": "165 mm"
     },
     "description": "Panoramic aquarium front glass with high-speed front USB-C and pre-wired ARGB fans.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/okinos-aqua-uno-zebra-micro-atx-3-argb-fans-usb-c"
   },
   {
     "id": "case-asus-ap201-black",
@@ -2126,7 +2192,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "case",
     "platform": "Both",
     "price": 129,
-    "image": "",
+    "image": "/images/centrecom/case-asus-ap201-black.png",
     "wattage": 5,
     "supportedFormFactors": [
       "Micro-ATX",
@@ -2147,11 +2213,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Max GPU Length": "338 mm"
     },
     "description": "Compact 33-litre Micro-ATX enclosure supporting 360mm liquid radiators and full-size GPUs.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-prime-ap201-tempered-glass-micro-atx-black"
   },
   {
     "id": "case-asus-a32-plus",
@@ -2160,7 +2227,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "case",
     "platform": "Both",
     "price": 125,
-    "image": "",
+    "image": "/images/centrecom/case-asus-a32-plus.png",
     "wattage": 10,
     "supportedFormFactors": [
       "ATX",
@@ -2182,11 +2249,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Max GPU Length": "390 mm"
     },
     "description": "Showcase dual-chamber layout hiding all power supply wiring for a pristine aquarium build aesthetic.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-a32-plus-tg-argb-dual-chamber-panoramic-atx"
   },
   {
     "id": "case-corsair-4000d",
@@ -2195,7 +2263,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "case",
     "platform": "Both",
     "price": 139,
-    "image": "",
+    "image": "/images/centrecom/case-corsair-4000d.jpg",
     "wattage": 5,
     "supportedFormFactors": [
       "ATX",
@@ -2217,11 +2285,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Max GPU Length": "360 mm"
     },
     "description": "Award-winning airflow front panel with spacious cable routing channels for clean builds.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-4000d-airflow-mid-tower-tempered-glass"
   },
   {
     "id": "case-corsair-frame-4000d-white",
@@ -2256,7 +2325,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-frame-4000d-modular-mid-tower-white"
   },
   {
     "id": "psu-asus-750w",
@@ -2265,7 +2335,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "psu",
     "platform": "Both",
     "price": 79,
-    "image": "",
+    "image": "/images/centrecom/psu-asus-750w.png",
     "wattage": 750,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2276,11 +2346,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Protections": "OPP, OVP, UVP, SCP, OCP"
     },
     "description": "High reliability continuous 750W power supply backed by dual ball fan bearings.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-prime-750w-80-bronze"
   },
   {
     "id": "psu-silverstone-850w",
@@ -2304,7 +2375,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/silverstone-tr850r-gf-850w-80-gold-atx-3-1-pcie-5-1"
   },
   {
     "id": "psu-antec-850w",
@@ -2328,7 +2400,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/antec-gsk850-v2-au-850w-80-gold-fully-modular-atx-3-1"
   },
   {
     "id": "psu-corsair-1000w",
@@ -2337,7 +2410,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "psu",
     "platform": "Both",
     "price": 279,
-    "image": "",
+    "image": "/images/centrecom/psu-corsair-1000w.jpg",
     "wattage": 1000,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2347,11 +2420,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Warranty": "10-Year Manufacturer Warranty"
     },
     "description": "Massive 1000W output for flagship GPUs and multi-threaded rendering workstations.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-rm1000x-1000w-80-gold-fully-modular-atx-3-0"
   },
   {
     "id": "fans-montech-3pack",
@@ -2375,7 +2449,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/montech-ax120-pwm-argb-120mm-fan-3-pack"
   },
   {
     "id": "fans-arctic-5pack",
@@ -2398,7 +2473,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/arctic-p12-pwm-pst-120mm-black-5-pack"
   },
   {
     "id": "fans-nzxt-f120-white",
@@ -2421,7 +2497,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/nzxt-f120-rgb-core-120mm-3-pack-with-rgb-controller-white-"
   },
   {
     "id": "fans-corsair-ml140",
@@ -2443,7 +2520,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/corsair-ml140-pro-rgb-led-140mm-dual-pack-with-controller"
   },
   {
     "id": "acc-noctua-nth1",
@@ -2465,7 +2543,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/noctua-nt-h1-high-performance-thermal-compound-3-5g"
   },
   {
     "id": "acc-tt-gpu-holder",
@@ -2487,7 +2566,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/thermaltake-universal-graphics-card-gpu-support-bracket"
   },
   {
     "id": "acc-cm-atlas-argb",
@@ -2509,7 +2589,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/cooler-master-atlas-edge-lit-argb-tempered-glass-gpu-holder"
   },
   {
     "id": "os-win11-home",
@@ -2518,7 +2599,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "os",
     "platform": "Both",
     "price": 179,
-    "image": "",
+    "image": "/images/centrecom/os-win11-home.jpg",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "current",
@@ -2528,11 +2609,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "DirectX": "DirectX 12 Ultimate & Auto HDR"
     },
     "description": "Genuine Windows 11 Home license. When selected with Full Build & Setup, fully installed, updated, and bench-tested.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/microsoft-windows-11-home-oem-64-bit"
   },
   {
     "id": "os-win11-pro",
@@ -2541,7 +2623,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "os",
     "platform": "Both",
     "price": 229,
-    "image": "",
+    "image": "/images/centrecom/os-win11-pro.jpg",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "current",
@@ -2551,11 +2633,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Virtualization": "Hyper-V & Windows Sandbox"
     },
     "description": "Professional Windows edition with remote desktop server and enterprise BitLocker drive encryption.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/microsoft-windows-11-pro-oem-64-bit"
   },
   {
     "id": "os-none",
@@ -2577,7 +2660,8 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "imageReviewStatus": "awaiting_verified_photo",
     "imageSource": "unverified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": false,
+    "centreComUrl": "https://www.centrecom.com.au/no-os-bring-your-own-operating-system"
   },
   {
     "id": "periph-msi-mp242-24",
@@ -2586,7 +2670,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 149,
-    "image": "",
+    "image": "/images/centrecom/periph-msi-mp242-24.webp",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2596,11 +2680,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Refresh Rate": "144Hz 1ms MPRT"
     },
     "description": "Smooth 144Hz IPS Full HD monitor suited to 1080p gaming rigs and dual-monitor productivity desks.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/msi-pro-mp242-e14a-23-8-full-hd-144hz-ips-monitor"
   },
   {
     "id": "periph-samsung-g5-32",
@@ -2609,7 +2694,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 449,
-    "image": "",
+    "image": "/images/centrecom/periph-samsung-g5-32.png",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2619,11 +2704,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Refresh Rate": "180Hz FreeSync"
     },
     "description": "Large 32-inch 1440p QHD 180Hz IPS gaming display pairing cleanly with mid-to-high-end GPUs.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/samsung-odyssey-g5-g50f-32-qhd-180hz-1ms-ips-gaming-monitor"
   },
   {
     "id": "periph-keychron-k2he",
@@ -2632,7 +2718,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 219,
-    "image": "",
+    "image": "/images/centrecom/periph-keychron-k2he.jpg",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2642,11 +2728,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Connectivity": "2.4GHz / Bluetooth / USB-C"
     },
     "description": "Hall-effect magnetic switch 75% mechanical keyboard with wood-trim frame and configurable actuation.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/keychron-k2-he-wireless-magnetic-switch-custom-keyboard-black-"
   },
   {
     "id": "periph-logitech-mk470",
@@ -2655,7 +2742,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 79,
-    "image": "",
+    "image": "/images/centrecom/periph-logitech-mk470.png",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2664,11 +2751,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Connectivity": "2.4GHz USB Nano Receiver"
     },
     "description": "Ultra-thin quiet wireless keyboard and ambidextrous mouse bundle ready out of the box.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/logitech-mk470-slim-wireless-keyboard-mouse-combo"
   },
   {
     "id": "periph-logitech-g203",
@@ -2677,7 +2765,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 49,
-    "image": "",
+    "image": "/images/centrecom/periph-logitech-g203.png",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2687,11 +2775,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Lighting": "LIGHTSYNC RGB"
     },
     "description": "Classic lightweight 6-button esports wired mouse with crisp mechanical spring button tensioning.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/logitech-g203-lightsync-wired-gaming-mouse-lilac-"
   },
   {
     "id": "periph-logitech-superlight2-dex",
@@ -2700,7 +2789,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 249,
-    "image": "",
+    "image": "/images/centrecom/periph-logitech-superlight2-dex.png",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2710,11 +2799,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Polling": "Up to 8000Hz LIGHTSPEED"
     },
     "description": "60g asymmetric wireless championship gaming mouse built with optical-mechanical LIGHTFORCE switches.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/logitech-g-pro-x-superlight-2-dex-wireless-mouse-black-"
   },
   {
     "id": "periph-hyperx-cloud3s",
@@ -2723,7 +2813,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 229,
-    "image": "",
+    "image": "/images/centrecom/periph-hyperx-cloud3s.jpg",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2733,11 +2823,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Wireless": "2.4GHz + Bluetooth Dual Mode"
     },
     "description": "Signature memory-foam comfort gaming headset with detachable noise-cancelling boom mic and long battery life.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/hyperx-cloud-iii-s-wireless-gaming-headset-black-red-"
   },
   {
     "id": "periph-blue-yeti-nano",
@@ -2746,7 +2837,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 159,
-    "image": "",
+    "image": "/images/centrecom/periph-blue-yeti-nano.png",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2756,11 +2847,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Patterns": "Cardioid & Omnidirectional"
     },
     "description": "Compact broadcast-quality USB condenser microphone with no-latency headphone monitoring and desktop stand.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/blue-yeti-nano-premium-usb-microphone-blackout-"
   },
   {
     "id": "periph-steelseries-qck-xxl",
@@ -2769,7 +2861,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 49,
-    "image": "",
+    "image": "/images/centrecom/periph-steelseries-qck-xxl.png",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2779,11 +2871,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Surface": "Micro-Woven Cloth"
     },
     "description": "Extra-large micro-woven cloth desk mat covering both keyboard and mouse zones with non-slip rubber base.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/steelseries-qck-cloth-gaming-mousepad-xxl-"
   },
   {
     "id": "periph-logitech-z407",
@@ -2792,7 +2885,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 149,
-    "image": "",
+    "image": "/images/centrecom/periph-logitech-z407.png",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2802,11 +2895,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Inputs": "USB, Bluetooth 5.0, 3.5mm"
     },
     "description": "Desktop 2.1 speaker system delivering crisp desk audio and deep bass controlled by a wireless rotary dial.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/logitech-z407-2-1-computer-speakers-with-wireless-dial"
   },
   {
     "id": "periph-asus-raikiri2",
@@ -2815,7 +2909,7 @@ export const BUILDER_PARTS: BuilderPart[] = [
     "category": "peripherals",
     "platform": "Both",
     "price": 249,
-    "image": "",
+    "image": "/images/centrecom/periph-asus-raikiri2.webp",
     "wattage": 0,
     "stockStatus": "in_stock",
     "priceStatus": "needs_check",
@@ -2825,11 +2919,12 @@ export const BUILDER_PARTS: BuilderPart[] = [
       "Features": "TMR Anti-Drift Joysticks + Rear Paddles"
     },
     "description": "Pro-grade wireless PC controller with micro-switch triggers, four programmable rear buttons, and OLED display.",
-    "published": false,
-    "imageReviewStatus": "awaiting_verified_photo",
-    "imageSource": "unverified",
+    "published": true,
+    "imageReviewStatus": "verified",
+    "imageSource": "centrecom_verified",
     "isBoxPhoto": false,
-    "centreComUrlVerified": false
+    "centreComUrlVerified": true,
+    "centreComUrl": "https://www.centrecom.com.au/asus-rog-raikiri-ii-wireless-pc-xbox-controller"
   },
   {
     "id": "cpu-r5-5600",

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronRight, MessageSquare, Star } from 'lucide-react';
 import { LeaveReviewModal } from '../components/LeaveReviewModal.tsx';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 export const ReviewsPage: React.FC = () => {
   const [reviews, setReviews] = useState<any[]>([]);
@@ -8,20 +9,14 @@ export const ReviewsPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const fetchReviews = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/reviews');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.reviews)) {
-          setReviews(data.reviews.filter((r: any) => r.approved));
-        }
-      }
-    } catch {
+    setLoading(true);
+    const res = await safeFetchJson('/api/reviews');
+    if (res.ok && res.data?.success && Array.isArray(res.data.reviews)) {
+      setReviews(res.data.reviews.filter((r: any) => r.approved));
+    } else {
       setReviews([]);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -114,11 +109,17 @@ export const ReviewsPage: React.FC = () => {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-0.5 text-amber-400">
-                          {[...Array(rev.rating || 5)].map((_, i) => (
-                            <Star key={i} className="w-4 h-4 fill-amber-400" />
-                          ))}
-                        </div>
+                        {typeof rev.rating === 'number' && rev.rating > 0 ? (
+                          <div className="flex items-center gap-0.5 text-amber-400">
+                            {[...Array(Math.min(5, Math.max(1, rev.rating)))].map((_, i) => (
+                              <Star key={i} className="w-4 h-4 fill-amber-400" />
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-blue">
+                            Verified customer review
+                          </span>
+                        )}
                         <span className="text-[11.5px] text-slate-500">{rev.date}</span>
                       </div>
                       <p className="mt-4 text-[13.5px] leading-relaxed text-slate-700">"{rev.text}"</p>

@@ -1,18 +1,25 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction } from 'express';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import {
   initDatabase,
   readDatabase,
   writeDatabase,
+  appendSecurityLog,
   buildOrderPartsFromComponents,
   buildCustomerSafeOrderDto,
+  buildCustomerSafeRepairDto,
   buildNotificationDraft,
   createEmptyOrderTests,
+  normalizeRepairStage,
+  validateRepairAttachment,
   ORDER_STAGES,
+  REPAIR_STAGES,
   PART_ITEM_STATUSES
 } from './server/db.ts';
 import type {
@@ -28,7 +35,12 @@ import type {
   OrderStage,
   OrderPartItem,
   NotificationEventKey,
-  CustomerNotification
+  CustomerNotification,
+  GmailAuditLog,
+  RepairStage,
+  CallLogRecord,
+  SmsLogRecord,
+  AppointmentRecord
 } from './server/db.ts';
 import {
   THREE_CUSTOM_PCS,
@@ -39,14 +51,33 @@ import {
   calculatePcOrderPricing,
   resolveAssemblyPackage
 } from './src/utils/pricing.ts';
-import { firebaseCentrecomService } from './server/firebaseCentrecomService.ts';
-import { BUILDER_PARTS } from './src/data/builderCatalog.ts';
-import { verifyAdmin, checkAdminAuth } from './server/adminAuth.ts';
+import { firebaseCentrecomService, type FirebaseProduct } from './server/firebaseCentrecomService.ts';
+import { prebuiltCatalogService } from './server/prebuiltCatalog.ts';
+import { BUILDER_PARTS, type BuilderPart } from './src/data/builderCatalog.ts';
+import { verifyAdmin, checkAdminAuth, getExpectedProjectId } from './server/adminAuth.ts';
 import { evaluateBuildCompatibility } from './src/utils/compatibility.ts';
 import {
   researchMotherboardSpecs,
   evaluateMotherboardBuildCompatibility
 } from './server/aiMotherboardResearcher.ts';
+import {
+  DEFAULT_MELBOURNE_SCHEDULE,
+  getMelbourneDateParts
+} from './server/melbourneSchedule.ts';
+import {
+  DEFAULT_PRICING_RULE_CONFIG,
+  buildPriceHistoryRecord,
+  snapshotImmutableOrderTotals
+} from './server/pricingRules.ts';
+import {
+  CALL_MANAGEMENT_STATUSES,
+  buildRepairConfirmationEmail,
+  buildRepairStatusUpdateEmail,
+  canSendSmsToRecipient,
+  normalizeAustralianMobile
+} from './server/repairWorkflow.ts';
+import { getReadableDataPath, getWritableDataPath, isReadOnlyDeployment } from './server/storageDir.ts';
+import { isSmsConfigured, dispatchOptionalSms } from './server/smsService.ts';
 
 dotenv.config();
 
@@ -69,14 +100,26 @@ if (process.env.GEMINI_API_KEY) {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const app = express();
+export const app = express();
 const PORT = 3000;
 
 // Initialize DB and bootstrap Firebase Centre Com catalogue
 initDatabase();
-firebaseCentrecomService.seedCatalogFromParts(BUILDER_PARTS).catch((err) => {
-  console.warn('Firebase Centre Com catalog seed warning:', err);
-});
+firebaseCentrecomService
+  .seedCatalogFromParts(BUILDER_PARTS)
+  .then(() => {
+    const summary = prebuiltCatalogService.getLatestMonitorSummary();
+    const isStale =
+      !summary.lastCheckedAt || Date.now() - new Date(summary.lastCheckedAt).getTime() > 24 * 3600 * 1000;
+    if (isStale && process.env.NODE_ENV !== 'test' && process.env.QTR_NO_LISTEN !== '1') {
+      prebuiltCatalogService.runDailyMonitor({ triggerSource: 'startup' }).catch((err) => {
+        console.warn('Prebuilt monitor startup snapshot warning:', err);
+      });
+    }
+  })
+  .catch((err) => {
+    console.warn('Firebase Centre Com catalog seed warning:', err);
+  });
 
 app.use(express.json({ limit: '15mb' }));
 
@@ -90,13 +133,41 @@ function generateReferenceNumber(prefix: string): string {
 // API ROUTES
 // ==========================================
 
+function getIntegrationStatusSummary() {
+  const stats = firebaseCentrecomService.getStats();
+  const melb = getMelbourneDateParts();
+  const smsConfigured = isSmsConfigured();
+  return {
+    melbourneTime: `${melb.dateKey} ${melb.timeLabel} Australia/Melbourne`,
+    dailyScheduler: {
+      enabled: stats.scheduleConfig.enabled,
+      scheduledTimeMelbourne: `${String(stats.scheduleConfig.hourMelbourne).padStart(2, '0')}:${String(stats.scheduleConfig.minuteMelbourne).padStart(2, '0')}`,
+      isBackgroundTimerActive: stats.isSchedulerActive,
+      lastMelbourneRunDate: stats.lastMelbourneRunDate,
+      lastBatchRunAt: stats.lastBatchRunAt,
+      nextScheduledMelbourneRunIso: stats.nextScheduledMelbourneRunIso
+    },
+    integrations: {
+      geminiConfigured: Boolean(aiClient && process.env.GEMINI_API_KEY),
+      twilioConfigured: smsConfigured,
+      smsConfigured,
+      smsStatusLabel: smsConfigured ? 'Configured' : 'SMS not configured',
+      cronSecretConfigured: Boolean(process.env.CRON_SECRET),
+      firebaseProjectId: getExpectedProjectId(),
+      ephemeralStorage: isReadOnlyDeployment()
+    }
+  };
+}
+
 // Health Check
 app.get('/api/health', (_req: Request, res: Response) => {
+  const summary = getIntegrationStatusSummary();
   res.json({
     status: 'ok',
     brand: 'QTR — Quick Tech Repairs',
     subtitle: 'A service of AB Services',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    ...summary
   });
 });
 
@@ -161,13 +232,79 @@ app.post('/api/reviews', (req: Request, res: Response) => {
   }
 });
 
+// Repairs: POST /api/repairs/ai-questions - Generate 3-4 diagnostic follow-up questions before submission
+app.post('/api/repairs/ai-questions', async (req: Request, res: Response) => {
+  try {
+    const { deviceType, manufacturerAndModel, repairCategory, problemDescription, turnsOn } = req.body || {};
+    if (!problemDescription || String(problemDescription).trim().length < 5) {
+      res.status(400).json({ success: false, error: 'Please describe the problem first so we can suggest tailored diagnostic questions.' });
+      return;
+    }
+
+    const fallbackQuestions = [
+      `When did the ${String(repairCategory || 'issue').toLowerCase()} first start, and did anything precede it (e.g. liquid spill, impact, update, or power surge)?`,
+      turnsOn === 'No'
+        ? 'When you plug in the charger/power cable, do any indicator LEDs, fans, or charging lights turn on?'
+        : 'Does the fault happen continuously or only under heavy load (gaming, charging, or moving the screen/cables)?',
+      'Have any external accessories, cables, or previous repair attempts been tried already?',
+      'Do you need data preserved as top priority before any component swap or OS reset?'
+    ];
+
+    let questions = fallbackQuestions;
+    let usedAi = false;
+
+    if (aiClient && process.env.GEMINI_API_KEY) {
+      try {
+        const prompt = `You are a concise computer repair intake technician at Qwick Tech Repairs (Caulfield South, Melbourne).
+Customer device: ${deviceType || 'Computer'} (${manufacturerAndModel || 'Unknown model'}).
+Category: ${repairCategory || 'General fault'}.
+Powers on: ${turnsOn || 'Unknown'}.
+Customer description: "${String(problemDescription).slice(0, 600)}".
+Return JSON array of exactly 3 or 4 short practical follow-up diagnostic questions (strings) that help the technician quote faster. No markdown.`;
+
+        const resp = await aiClient.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING }
+            }
+          }
+        });
+        if (resp.text) {
+          const parsed = JSON.parse(resp.text);
+          if (Array.isArray(parsed) && parsed.length >= 2) {
+            questions = parsed.slice(0, 4).map((q: any) => String(q).trim()).filter(Boolean);
+            usedAi = true;
+          }
+        }
+      } catch (err) {
+        console.warn('AI repair diagnostic questions fallback used:', (err as any)?.message || err);
+      }
+    }
+
+    res.json({
+      success: true,
+      usedAi,
+      questions
+    });
+  } catch (error: any) {
+    console.error('Error generating AI repair questions:', error);
+    res.status(500).json({ success: false, error: error?.message || 'Failed to generate diagnostic questions' });
+  }
+});
+
 // Repairs: POST submit repair request
-app.post('/api/repairs', (req: Request, res: Response) => {
+app.post('/api/repairs', async (req: Request, res: Response) => {
   try {
     const {
       customerName,
       email,
       phone,
+      preferredContactMethod,
+      smsOptIn,
       deviceType,
       manufacturerAndModel,
       operatingSystem,
@@ -177,7 +314,8 @@ app.post('/api/repairs', (req: Request, res: Response) => {
       turnsOn,
       importantDataAffected,
       serviceSpeed,
-      additionalNotes
+      additionalNotes,
+      attachment
     } = req.body;
 
     if (!customerName || !customerName.trim()) {
@@ -201,10 +339,78 @@ app.post('/api/repairs', (req: Request, res: Response) => {
       return;
     }
 
+    const attachmentCheck = validateRepairAttachment(attachment);
+    if (!attachmentCheck.valid) {
+      res.status(400).json({ success: false, error: attachmentCheck.error || 'Invalid attachment' });
+      return;
+    }
+
     const speed = serviceSpeed === 'Express' ? 'Express' : 'Regular';
     const expressFee = speed === 'Express' ? 15 : 0;
     const refNum = generateReferenceNumber('REP');
+    const trackingToken = crypto.randomBytes(8).toString('hex');
     const now = new Date().toISOString();
+    const contactMethod: 'Email' | 'Phone' | 'SMS' =
+      preferredContactMethod === 'Phone' ? 'Phone' : preferredContactMethod === 'SMS' ? 'SMS' : 'Email';
+    const hasSmsConsent = Boolean(smsOptIn);
+
+    const originHeader =
+      (typeof req.headers.origin === 'string' && req.headers.origin) ||
+      (req.headers.host ? `${req.protocol || 'https'}://${req.headers.host}` : 'https://qtr.local');
+    const trackingPath = `/track?ref=${encodeURIComponent(refNum)}&token=${encodeURIComponent(trackingToken)}`;
+    const trackingUrl = `${originHeader.replace(/\/$/, '')}${trackingPath}`;
+
+    const confirmationDraft = buildRepairConfirmationEmail({
+      customerName: customerName.trim(),
+      referenceNumber: refNum,
+      trackingUrl
+    });
+
+    const db = readDatabase();
+    let smsStatus: 'not_requested' | 'sent' | 'failed' | 'unconfigured' | 'blocked_opt_out' = 'not_requested';
+    let smsMessage = '';
+
+    if (hasSmsConsent && phone && String(phone).trim()) {
+      if (!isSmsConfigured()) {
+        // Optional SMS channel disabled gracefully; email notifications operate independently.
+        smsStatus = 'unconfigured';
+        smsMessage = 'SMS not configured — your repair is saved and updates will be sent via email.';
+      } else {
+        const eligibility = canSendSmsToRecipient({
+          phone: String(phone),
+          hasConsent: true,
+          optedOutNumbers: db.smsOptOuts || []
+        });
+        if (!eligibility.allowed || !eligibility.e164) {
+          smsStatus = eligibility.reason?.includes('opted out') ? 'blocked_opt_out' : 'failed';
+          smsMessage = eligibility.reason || 'Invalid mobile number for SMS';
+        } else {
+          const smsText = `QTR: Repair request ${refNum} received. Track status: ${trackingUrl} (Reply STOP to opt out)`;
+          const smsRes = await dispatchOptionalSms(eligibility.e164, smsText);
+          smsStatus = smsRes.ok ? 'sent' : smsRes.unconfigured ? 'unconfigured' : 'failed';
+          smsMessage = smsRes.ok
+            ? 'SMS confirmation dispatched.'
+            : smsRes.unconfigured
+              ? 'SMS not configured — updates will be sent via email.'
+              : smsRes.error || 'SMS delivery failed.';
+          db.smsLogs = db.smsLogs || [];
+          db.smsLogs.unshift({
+            id: `sms-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            recipientPhone: eligibility.e164,
+            recipientName: customerName.trim(),
+            relatedReference: refNum,
+            message: smsText,
+            triggerType: 'repair_confirmation',
+            status: smsRes.ok ? 'sent' : smsRes.unconfigured ? 'unconfigured' : 'failed',
+            providerSid: smsRes.providerSid || null,
+            errorMessage: smsRes.error || null,
+            dedupeKey: `repair_confirm_${refNum}`,
+            sentAt: now,
+            sentBy: 'System (Customer Intake)'
+          });
+        }
+      }
+    }
 
     const newRepair: RepairRequest = {
       id: `rep-${Date.now()}`,
@@ -212,6 +418,8 @@ app.post('/api/repairs', (req: Request, res: Response) => {
       customerName: customerName.trim(),
       email: email.trim().toLowerCase(),
       phone: phone ? phone.trim() : undefined,
+      preferredContactMethod: contactMethod,
+      smsOptIn: hasSmsConsent,
       deviceType: String(deviceType).trim(),
       manufacturerAndModel: manufacturerAndModel && manufacturerAndModel.trim() ? manufacturerAndModel.trim() : 'Not specified',
       operatingSystem: operatingSystem ? String(operatingSystem).trim() : 'Unspecified',
@@ -224,12 +432,36 @@ app.post('/api/repairs', (req: Request, res: Response) => {
       expressFee,
       additionalNotes: additionalNotes ? additionalNotes.trim() : undefined,
       status: 'Received',
+      trackingToken,
+      stageHistory: [
+        {
+          stage: 'Received',
+          updatedAt: now,
+          updatedBy: 'Customer Portal',
+          note: 'Repair request lodged online.'
+        }
+      ],
+      customerUpdates: [],
+      repairQuote: null,
+      partsRequired: [],
+      collectionDetails: {
+        method: 'Pending'
+      },
+      confirmationEmail: {
+        status: 'pending_dispatch',
+        subject: confirmationDraft.subject,
+        body: confirmationDraft.body,
+        trackingUrl: confirmationDraft.trackingUrl,
+        queuedAt: now,
+        notifiedStatuses: []
+      },
+      attachment: attachmentCheck.attachment,
       createdAt: now,
       updatedAt: now,
-      technicianNotes: 'Request logged into QTR repair management queue.'
+      technicianNotes: 'Request logged into QTR repair management queue.',
+      privateAdminNotes: ''
     };
 
-    const db = readDatabase();
     db.repairRequests.unshift(newRepair);
     writeDatabase(db);
 
@@ -237,13 +469,79 @@ app.post('/api/repairs', (req: Request, res: Response) => {
       success: true,
       message: 'Repair request submitted successfully!',
       referenceNumber: refNum,
+      trackingToken,
+      trackingPath,
       serviceSpeed: speed,
       estimatedTurnaround: speed === 'Express' ? '1–2 days' : '5–7 days',
-      expressFee
+      expressFee,
+      confirmationEmailStatus: 'pending_dispatch',
+      confirmationEmailSubject: confirmationDraft.subject,
+      smsStatus,
+      smsMessage
     });
   } catch (error) {
     console.error('Error saving repair request:', error);
     res.status(500).json({ success: false, error: 'Failed to record repair request in database' });
+  }
+});
+
+// Repairs: POST /api/repairs/quote-response - Customer approves or declines quote via verified email or trackingToken
+app.post('/api/repairs/quote-response', (req: Request, res: Response) => {
+  try {
+    const { referenceNumber, email, trackingToken, decision, note } = req.body || {};
+    if (!referenceNumber || (decision !== 'approved' && decision !== 'declined')) {
+      res.status(400).json({ success: false, error: 'referenceNumber and decision (approved | declined) are required.' });
+      return;
+    }
+
+    const db = readDatabase();
+    const refLookup = String(referenceNumber).trim().toLowerCase();
+    const repair = (db.repairRequests || []).find((r) => (r.referenceNumber || '').trim().toLowerCase() === refLookup);
+    if (!repair) {
+      res.status(404).json({ success: false, error: 'Repair request not found.' });
+      return;
+    }
+
+    const normalizedInputEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const tokenOk = Boolean(trackingToken && repair.trackingToken && String(trackingToken).trim() === repair.trackingToken);
+    const emailOk = Boolean(normalizedInputEmail && (repair.email || '').trim().toLowerCase() === normalizedInputEmail);
+    if (!tokenOk && !emailOk) {
+      res.status(403).json({ success: false, error: 'Provide matching customer email or private tracking token to respond to quote.' });
+      return;
+    }
+
+    if (!repair.repairQuote) {
+      res.status(400).json({ success: false, error: 'No quote has been issued for this repair yet.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    repair.repairQuote = {
+      ...repair.repairQuote,
+      status: decision,
+      respondedAt: now,
+      customerDecisionNote: note ? String(note).trim() : undefined
+    };
+    repair.updatedAt = now;
+    if (decision === 'approved' && repair.status === 'Awaiting Customer Approval') {
+      repair.status = 'Repairing';
+      repair.stageHistory = repair.stageHistory || [];
+      repair.stageHistory.push({
+        stage: 'Repairing',
+        updatedAt: now,
+        updatedBy: 'Customer Portal',
+        note: 'Customer approved repair quote.'
+      });
+    }
+    writeDatabase(db);
+
+    res.json({
+      success: true,
+      repair: buildCustomerSafeRepairDto(repair, { accessVia: emailOk ? 'email_verified' : 'token' })
+    });
+  } catch (error: any) {
+    console.error('Error recording quote response:', error);
+    res.status(500).json({ success: false, error: error?.message || 'Failed to record quote decision' });
   }
 });
 
@@ -602,7 +900,9 @@ app.get('/api/cheaper-price-requests', async (req: Request, res: Response) => {
       if (lookup && typeof lookup === 'string') {
         const q = lookup.trim().toLowerCase();
         const filtered = list.filter(
-          (r) => r.referenceNumber.toLowerCase() === q || r.email.toLowerCase() === q
+          (r) =>
+            (r.referenceNumber || '').toLowerCase() === q ||
+            (r.email || '').trim().toLowerCase() === q
         );
         res.json({ success: true, requests: filtered });
         return;
@@ -615,7 +915,9 @@ app.get('/api/cheaper-price-requests', async (req: Request, res: Response) => {
       const q = lookup.trim().toLowerCase();
       const e = email.trim().toLowerCase();
       const filtered = list.filter(
-        (r) => r.email.toLowerCase() === e && (r.referenceNumber.toLowerCase() === q || r.email.toLowerCase() === q)
+        (r) =>
+          (r.email || '').trim().toLowerCase() === e &&
+          ((r.referenceNumber || '').toLowerCase() === q || (r.email || '').trim().toLowerCase() === q)
       );
       res.json({ success: true, requests: filtered });
       return;
@@ -635,7 +937,7 @@ app.get('/api/cheaper-price-requests', async (req: Request, res: Response) => {
 // FIREBASE CENTRE COM PRODUCT PRICING BACKEND
 // ==========================================
 
-// GET /api/catalogue/published - Strict customer-safe published products with verified Centre Com URL & non-box photo
+// GET /api/catalogue/published - Strict customer-safe published products with verified non-box photo (zero external URLs)
 app.get('/api/catalogue/published', async (req: Request, res: Response) => {
   try {
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
@@ -643,24 +945,30 @@ app.get('/api/catalogue/published', async (req: Request, res: Response) => {
     res.json({
       success: true,
       count: products.length,
-      retailer: 'Centre Com',
+      attribution: 'PC components sourced from Centre Com.',
       currency: 'AUD',
-      products: products.map((p) => ({
-        id: p.productId,
-        category: p.category,
-        brand: p.manufacturer,
-        name: p.model,
-        price: p.priceAUD ?? 0,
-        image: p.imageUrl,
-        centreComUrl: p.productUrl,
-        specs: p.specifications || {},
-        stockStatus: p.stockStatus || 'in_stock',
-        published: p.published,
-        imageReviewStatus: p.imageReviewStatus,
-        imageSource: p.imageSource,
-        isBoxPhoto: p.isBoxPhoto,
-        centreComUrlVerified: p.centreComUrlVerified
-      }))
+      products: products.map((p) => {
+        const staticMatch = BUILDER_PARTS.find((b) => b.id === p.productId);
+        return {
+          id: p.productId,
+          category: p.category,
+          brand: p.manufacturer,
+          name: p.model,
+          price: p.priceAUD ?? staticMatch?.price ?? 0,
+          image: p.imageUrl,
+          specs: { ...(staticMatch?.specs || {}), ...(p.specifications || {}) },
+          socket: staticMatch?.socket || p.specifications?.Socket,
+          ramType: staticMatch?.ramType,
+          formFactor: staticMatch?.formFactor,
+          wattage: staticMatch?.wattage,
+          description: staticMatch?.description || `${p.manufacturer} ${p.model}`,
+          stockStatus: p.stockStatus || 'in_stock',
+          published: p.published,
+          imageReviewStatus: p.imageReviewStatus,
+          imageSource: p.imageSource,
+          isBoxPhoto: p.isBoxPhoto
+        };
+      })
     });
   } catch (error: any) {
     console.error('Error fetching published Centre Com catalogue:', error);
@@ -776,17 +1084,23 @@ app.post('/api/firebase/products', verifyAdmin, async (req: Request, res: Respon
     });
 
     if (price !== null) {
-      await firebaseCentrecomService.recordPriceHistory({
-        id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        productId: newProduct.productId,
-        priceAUD: price,
-        currency: 'AUD',
-        productUrl: newProduct.productUrl,
-        checkedAt: now,
-        previousPriceAUD: null,
-        changeType: 'initial',
-        verificationMethod: 'manual_admin_verification'
-      });
+      await firebaseCentrecomService.recordPriceHistory(
+        buildPriceHistoryRecord({
+          productId: newProduct.productId,
+          productName: `${newProduct.manufacturer} ${newProduct.model}`.trim(),
+          sku: newProduct.productId,
+          productUrl: newProduct.productUrl,
+          previousSupplierCost: null,
+          newSupplierCost: price,
+          previousSellingPrice: null,
+          newSellingPrice: price,
+          gstIncluded: true,
+          verificationMethod: 'manual_admin_verification',
+          approvalMode: 'manual_admin',
+          succeeded: true,
+          timestamp: now
+        })
+      );
     }
 
     res.json({ success: true, product: newProduct });
@@ -808,6 +1122,7 @@ app.put('/api/firebase/products/:id', verifyAdmin, async (req: Request, res: Res
     const {
       productUrl,
       imageUrl,
+      undersideImageUrl,
       specifications,
       status,
       manufacturer,
@@ -836,6 +1151,9 @@ app.put('/api/firebase/products/:id', verifyAdmin, async (req: Request, res: Res
       ...(category ? { category: String(category).trim() } : {}),
       ...(productUrl !== undefined ? { productUrl: String(productUrl).trim() } : {}),
       ...(imageUrl !== undefined ? { imageUrl: imageUrl ? String(imageUrl).trim() : null } : {}),
+      ...(undersideImageUrl !== undefined
+        ? { undersideImageUrl: undersideImageUrl ? String(undersideImageUrl).trim() : null }
+        : {}),
       ...(numericPrice !== undefined ? { priceAUD: numericPrice, lastKnownPriceAUD: numericPrice } : {}),
       ...(stockStatus ? { stockStatus } : {}),
       ...(specifications ? { specifications } : {}),
@@ -942,6 +1260,52 @@ app.get('/api/firebase/products/:id/history', verifyAdmin, async (req: Request, 
   }
 });
 
+// POST /api/firebase/products/:id/pricing-controls - Update per-product price lock / override / monitoring pause / verified underside image
+app.post('/api/firebase/products/:id/pricing-controls', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Administrator';
+    const updated = await firebaseCentrecomService.updateProductPricingControls(
+      req.params.id,
+      req.body || {},
+      adminEmail
+    );
+    appendSecurityLog({
+      actorEmail: adminEmail,
+      action: 'update_product_pricing_controls',
+      target: req.params.id,
+      outcome: 'allowed',
+      detail: `priceLocked=${updated.priceLocked}, monitoringPaused=${updated.monitoringPaused}, override=${updated.productOverridePriceAUD}`
+    });
+    res.json({ success: true, product: updated });
+  } catch (error: any) {
+    console.error('Error updating pricing controls:', error);
+    res.status(400).json({ success: false, error: error.message || 'Failed to update pricing controls' });
+  }
+});
+
+// POST /api/firebase/products/:id/review-price - Approve or reject a flagged suspicious supplier price change
+app.post('/api/firebase/products/:id/review-price', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const approve = Boolean(req.body?.approve);
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Administrator';
+    const updated = await firebaseCentrecomService.approvePendingPriceReview(
+      req.params.id,
+      approve,
+      adminEmail
+    );
+    appendSecurityLog({
+      actorEmail: adminEmail,
+      action: approve ? 'approve_pending_price_review' : 'reject_pending_price_review',
+      target: req.params.id,
+      outcome: 'allowed'
+    });
+    res.json({ success: true, product: updated });
+  } catch (error: any) {
+    console.error('Error reviewing pending price change:', error);
+    res.status(400).json({ success: false, error: error.message || 'Failed to review pending price change' });
+  }
+});
+
 // GET /api/firebase/stats - Pricing engine metrics and health status (Admin only)
 app.get('/api/firebase/stats', verifyAdmin, async (_req: Request, res: Response) => {
   try {
@@ -989,7 +1353,7 @@ app.post('/api/firebase/recheck-cart', (req: Request, res: Response) => {
     res.json({
       success: true,
       timestamp: new Date().toISOString(),
-      verifiedSource: 'https://www.centrecom.com.au (AUD incl. GST)',
+      verifiedSource: 'PC components sourced from Centre Com. (AUD incl. GST)',
       ...recheckResult
     });
   } catch (error: any) {
@@ -1025,7 +1389,7 @@ app.post('/api/centrecom/recheck', (req: Request, res: Response) => {
         success: true,
         valid: true,
         timestamp: now,
-        verifiedSource: 'https://www.centrecom.com.au (AUD incl. GST)',
+        verifiedSource: 'PC components sourced from Centre Com. (AUD incl. GST)',
         partsChecked: 0,
         priceChanges: []
       });
@@ -1054,7 +1418,7 @@ app.post('/api/centrecom/recheck', (req: Request, res: Response) => {
       hasChanges: result.hasChanges,
       requiresConfirmation: result.requiresConfirmation,
       timestamp: now,
-      verifiedSource: 'https://www.centrecom.com.au (AUD incl. GST)',
+      verifiedSource: 'PC components sourced from Centre Com. (AUD incl. GST)',
       partsChecked: parts.length,
       priceChanges,
       originalTotal: result.originalTotal,
@@ -1170,16 +1534,103 @@ app.get('/api/config/assembly-packages', (_req: Request, res: Response) => {
   }
 });
 
-// GET /api/products/custom-pcs - Get all 3 custom PCs, assembly packages, and shipping config
-app.get('/api/products/custom-pcs', (_req: Request, res: Response) => {
+// GET /api/prebuilts - Customer-safe 13 researched & signature prebuilt PCs with filtering
+app.get('/api/prebuilts', async (req: Request, res: Response) => {
+  try {
+    const tier = typeof req.query.tier === 'string' ? req.query.tier.trim().toLowerCase() : '';
+    const tag = typeof req.query.tag === 'string' ? req.query.tag.trim().toLowerCase() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+
+    const db = readDatabase();
+    const packages = (db.assemblyPackages || DEFAULT_ASSEMBLY_PACKAGES)
+      .filter((p) => p.enabled)
+      .sort((a, b) => a.optionNumber - b.optionNumber);
+
+    const allPrebuilts = await prebuiltCatalogService.getAllPrebuilts();
+    let products = allPrebuilts.map((p) => prebuiltCatalogService.sanitizePrebuiltForPublic(p));
+
+    if (tier && tier !== 'all') {
+      products = products.filter(
+        (p) =>
+          (p.categoryTier || '').toLowerCase() === tier ||
+          (p.badge || '').toLowerCase() === tier ||
+          p.tier.toLowerCase().includes(tier)
+      );
+    }
+    if (tag && tag !== 'all') {
+      products = products.filter((p) =>
+        [...(p.useCaseTags || []), ...(p.filterTags || [])].some((t) => t.toLowerCase() === tag)
+      );
+    }
+    if (search) {
+      products = products.filter((p) => {
+        const hay = `${p.name} ${p.tagline} ${p.shortDescription || ''} ${p.description} ${Object.values(
+          p.specsSummary || {}
+        ).join(' ')} ${(p.useCaseTags || []).join(' ')}`.toLowerCase();
+        return hay.includes(search);
+      });
+    }
+
+    res.json({
+      success: true,
+      count: products.length,
+      attribution: 'PC components sourced from Centre Com.',
+      products,
+      buildServices: BUILD_SERVICES,
+      assemblyPackages: packages,
+      shippingConfig: db.shippingConfig || DEFAULT_SHIPPING_CONFIG,
+      monitorSummary: prebuiltCatalogService.getLatestMonitorSummary()
+    });
+  } catch (error: any) {
+    console.error('Error fetching prebuilt catalog:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to load prebuilt desktop PCs' });
+  }
+});
+
+// GET /api/admin/prebuilts - Admin unstripped prebuilt details, monitor history, alerts & swap suggestions
+app.get('/api/admin/prebuilts', verifyAdmin, async (_req: Request, res: Response) => {
+  try {
+    const products = await prebuiltCatalogService.getAllPrebuilts();
+    res.json({
+      success: true,
+      count: products.length,
+      products,
+      history: prebuiltCatalogService.getMonitorHistory(),
+      latestSummary: prebuiltCatalogService.getLatestMonitorSummary()
+    });
+  } catch (error: any) {
+    console.error('Error fetching admin prebuilts:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to load admin prebuilts' });
+  }
+});
+
+// POST /api/admin/prebuilts/monitor - Trigger immediate daily price/availability verification across all 13 prebuilts
+app.post('/api/admin/prebuilts/monitor', verifyAdmin, async (_req: Request, res: Response) => {
+  try {
+    const snapshot = await prebuiltCatalogService.runDailyMonitor({ triggerSource: 'admin_manual' });
+    res.json({
+      success: true,
+      snapshot,
+      latestSummary: prebuiltCatalogService.getLatestMonitorSummary()
+    });
+  } catch (error: any) {
+    console.error('Error running prebuilt monitor:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to run prebuilt monitor' });
+  }
+});
+
+// GET /api/products/custom-pcs - Serve all customer-safe prebuilt PCs, assembly packages, and shipping config
+app.get('/api/products/custom-pcs', async (_req: Request, res: Response) => {
   try {
     const db = readDatabase();
     const packages = (db.assemblyPackages || DEFAULT_ASSEMBLY_PACKAGES)
       .filter((p) => p.enabled)
       .sort((a, b) => a.optionNumber - b.optionNumber);
+    const allPrebuilts = await prebuiltCatalogService.getAllPrebuilts();
     res.json({
       success: true,
-      products: THREE_CUSTOM_PCS,
+      attribution: 'PC components sourced from Centre Com.',
+      products: allPrebuilts.map((p) => prebuiltCatalogService.sanitizePrebuiltForPublic(p)),
       buildServices: BUILD_SERVICES,
       assemblyPackages: packages,
       shippingConfig: db.shippingConfig || DEFAULT_SHIPPING_CONFIG
@@ -1205,7 +1656,7 @@ app.get('/api/config/shipping', (_req: Request, res: Response) => {
 });
 
 // POST /api/orders - Submit PC Order / Cart Enquiry with server-side pricing validation
-app.post('/api/orders', (req: Request, res: Response) => {
+app.post('/api/orders', async (req: Request, res: Response) => {
   try {
     const {
       customerName,
@@ -1263,8 +1714,10 @@ app.post('/api/orders', (req: Request, res: Response) => {
     const allPackages = db.assemblyPackages || DEFAULT_ASSEMBLY_PACKAGES;
     const enabledPackages = allPackages.filter((p) => p.enabled);
 
-    // Resolve components + PC build
-    let resolvedPc = pcId ? getCustomPcById(pcId) : undefined;
+    // Resolve components + PC build across all 13 prebuilts (and custom builder submissions)
+    let resolvedPc = pcId
+      ? (await prebuiltCatalogService.getPrebuiltById(pcId)) || getCustomPcById(pcId)
+      : undefined;
     if (!resolvedPc && customPc && typeof customPc === 'object' && Array.isArray(customPc.components)) {
       const comps = customPc.components.map((c: any) => ({
         name: String(c.name || 'Component'),
@@ -1431,6 +1884,7 @@ app.post('/api/orders', (req: Request, res: Response) => {
       notifications: [],
       createdAt: now,
       updatedAt: now,
+      priceSnapshotLockedAt: now,
       technicianNotes: `Order placed online. Parts & Windows: $${partsAndWindowsPrice.toFixed(
         2
       )}, Assembly Service: $${buildServicePrice.toFixed(2)}, Delivery: $${deliveryPrice.toFixed(
@@ -1438,7 +1892,8 @@ app.post('/api/orders', (req: Request, res: Response) => {
       )}. Total: $${finalTotal.toFixed(2)}.${notes ? ` Notes: ${String(notes).trim()}` : ''}`
     };
 
-    db.pcOrders.unshift(newOrder);
+    const immutableOrder = snapshotImmutableOrderTotals(newOrder);
+    db.pcOrders.unshift(immutableOrder);
     writeDatabase(db);
 
     res.status(201).json({
@@ -1664,8 +2119,9 @@ app.post('/api/compatibility/analyze', async (req: Request, res: Response) => {
     const published = await firebaseCentrecomService.getPublishedProducts();
     const publishedAsBuilderParts = published.map((p) => {
       const staticMatch = BUILDER_PARTS.find((b) => b.id === p.productId);
+      const { centreComUrl: _ignoredUrl, ...cleanStatic } = (staticMatch || {}) as any;
       return {
-        ...(staticMatch || {}),
+        ...cleanStatic,
         id: p.productId,
         name: p.model,
         brand: p.manufacturer,
@@ -1674,20 +2130,22 @@ app.post('/api/compatibility/analyze', async (req: Request, res: Response) => {
         price: p.priceAUD ?? staticMatch?.price ?? 0,
         image: p.imageUrl || staticMatch?.image || '',
         wattage: staticMatch?.wattage || Number(p.specifications?.wattage || 0),
-        centreComUrl: p.productUrl,
-        centreComUrlVerified: p.centreComUrlVerified,
         published: p.published,
         imageReviewStatus: p.imageReviewStatus,
         isBoxPhoto: p.isBoxPhoto,
-        specs: p.specifications || staticMatch?.specs || {},
+        specs: { ...(staticMatch?.specs || {}), ...(p.specifications || {}) },
         description: staticMatch?.description || `${p.manufacturer} ${p.model}`
       };
     });
 
-    const combinedCatalog = [
-      ...publishedAsBuilderParts,
-      ...BUILDER_PARTS.filter((b) => !publishedAsBuilderParts.some((p) => p.id === b.id))
-    ];
+    const sanitizedStaticRemainder = BUILDER_PARTS.filter(
+      (b) => !publishedAsBuilderParts.some((p) => p.id === b.id)
+    ).map((b) => {
+      const { centreComUrl: _ignoredUrl, ...rest } = b as any;
+      return rest as BuilderPart;
+    });
+
+    const combinedCatalog = [...publishedAsBuilderParts, ...sanitizedStaticRemainder];
 
     const report = evaluateBuildCompatibility(selectedParts, combinedCatalog, {
       suppliedCategories: Array.isArray(suppliedCategories) ? suppliedCategories : []
@@ -1710,7 +2168,7 @@ ${selectedSummary}
 Rule Checks Summary:
 ${report.checks.map((c) => `- [${c.status.toUpperCase()}] ${c.category}: ${c.detail}`).join('\n')}
 
-Write a clear, honest 3-bullet technician review covering physical clearance/BIOS/cable notes and practical next step advice in plain Australian English. Never invent specs or claim parts fit if flagged warning/fail.`;
+Write a clear, honest 3-bullet technician review covering physical clearance/BIOS/cable notes and practical next step advice in plain Australian English. Never invent specs or claim parts fit if flagged warning/fail. Never output external store links.`;
 
         const aiResp = await aiClient.models.generateContent({
           model: 'gemini-4-hydrogen',
@@ -1737,18 +2195,244 @@ Write a clear, honest 3-bullet technician review covering physical clearance/BIO
   }
 });
 
-// Tracker: POST /api/track (enforces Reference Number + Email verification on all record types)
+// AI Build Assistant: POST /api/builder/ai-assist (strictly grounded in published QTR inventory)
+app.post('/api/builder/ai-assist', async (req: Request, res: Response) => {
+  try {
+    const rawPrompt = String(req.body?.prompt || '').trim();
+    const rawUseCase = String(req.body?.useCase || 'Gaming').trim();
+    const budgetAUD = Math.max(800, Math.min(15000, Number(req.body?.budgetAUD) || 2200));
+
+    if (!rawPrompt && !rawUseCase) {
+      res.status(400).json({ success: false, error: 'Describe your build goals or target budget first.' });
+      return;
+    }
+
+    const published = await firebaseCentrecomService.getPublishedProducts();
+    const publishedCatalog: BuilderPart[] = published.map((p) => {
+      const staticMatch = BUILDER_PARTS.find((b) => b.id === p.productId);
+      const {
+        centreComUrl: _ignoredUrl,
+        productUrl: _ignoredProdUrl,
+        centreComUrlVerified: _ignoredVerified,
+        ...cleanStatic
+      } = (staticMatch || {}) as any;
+      return {
+        ...cleanStatic,
+        id: p.productId,
+        name: p.model,
+        brand: p.manufacturer,
+        category: p.category as BuilderPart['category'],
+        platform: (staticMatch?.platform || 'Both') as BuilderPart['platform'],
+        price: p.priceAUD ?? staticMatch?.price ?? 0,
+        image: p.imageUrl || '',
+        wattage: staticMatch?.wattage || Number(p.specifications?.wattage || 0),
+        published: true,
+        imageReviewStatus: 'verified',
+        isBoxPhoto: false,
+        specs: { ...(staticMatch?.specs || {}), ...(p.specifications || {}) },
+        description: staticMatch?.description || `${p.manufacturer} ${p.model}`
+      };
+    });
+
+    const byCat = (cat: string) =>
+      publishedCatalog.filter((p) => p.category === cat && p.price > 0 && Boolean(p.image)).sort((a, b) => a.price - b.price);
+
+    const cpus = byCat('cpu');
+    const mobos = byCat('motherboard');
+    const rams = byCat('ram');
+    const gpus = byCat('gpu');
+    const storages = byCat('storage');
+    const coolers = byCat('cooler');
+    const cases = byCat('case');
+    const psus = byCat('psu');
+    const osList = byCat('os');
+
+    const pickDeterministicBuild = (): Partial<Record<string, BuilderPart>> => {
+      const wantLow = budgetAUD < 1650;
+      const wantMid = budgetAUD >= 1650 && budgetAUD < 3100;
+      const wantHigh = budgetAUD >= 3100;
+
+      let cpu = cpus.find((c) =>
+        wantHigh ? c.id === 'cpu-r7-9800x3d' || c.id === 'cpu-r9-9900x' : wantMid ? c.id === 'cpu-r5-7600x' || c.id === 'cpu-r5-9600x' : c.id === 'cpu-r5-5600'
+      );
+      if (!cpu) cpu = cpus[Math.min(cpus.length - 1, Math.floor(cpus.length * (wantHigh ? 0.75 : wantMid ? 0.45 : 0.1)))] || cpus[0];
+
+      const sock = cpu?.socket || 'AM5';
+      const matchingMobos = mobos.filter((m) => !m.socket || m.socket === sock);
+      const motherboard = (wantHigh ? matchingMobos[matchingMobos.length - 1] : matchingMobos[0]) || mobos[0];
+
+      const targetRamType = motherboard?.ramType || (sock === 'AM4' ? 'DDR4' : 'DDR5');
+      const matchingRams = rams.filter((r) => !r.ramType || r.ramType === targetRamType);
+      const ram =
+        matchingRams.find((r) => (wantHigh || rawUseCase.toLowerCase().includes('edit') ? r.name.includes('32GB') : r.name.includes('16GB'))) ||
+        matchingRams[0] ||
+        rams[0];
+
+      const remainingAfterCore =
+        budgetAUD - ((cpu?.price || 0) + (motherboard?.price || 0) + (ram?.price || 0) + 179 + 110 + 130 + 60);
+      const affordableGpus = gpus.filter((g) => g.price <= Math.max(450, remainingAfterCore * 0.75));
+      const gpu =
+        (wantLow ? affordableGpus[0] : affordableGpus[affordableGpus.length - 1]) ||
+        gpus[wantHigh ? Math.max(0, gpus.length - 2) : 0];
+
+      const storage =
+        storages.find((s) => (wantHigh ? s.name.includes('2TB') : s.name.includes('1TB'))) || storages[0];
+      const cooler =
+        coolers.find((c) => (wantHigh ? c.id.includes('pa120') : c.id.includes('ak400'))) || coolers[0];
+      const formFactor = motherboard?.formFactor || 'ATX';
+      const pcCase =
+        cases.find((cs) => (formFactor === 'ATX' ? cs.formFactor === 'ATX' : true)) || cases[cases.length - 1] || cases[0];
+      const estWatt = (cpu?.wattage || 95) + (gpu?.wattage || 200) + 120;
+      const psu = psus.find((p) => (p.wattage || 750) >= estWatt * 1.35) || psus[psus.length - 1] || psus[0];
+      const os =
+        osList.find((o) =>
+          rawUseCase.toLowerCase().includes('dev') || rawUseCase.toLowerCase().includes('work') ? o.id === 'os-win11-pro' : o.id === 'os-win11-home'
+        ) || osList[0];
+
+      const selected: Partial<Record<string, BuilderPart>> = {};
+      if (cpu) selected.cpu = cpu;
+      if (motherboard) selected.motherboard = motherboard;
+      if (ram) selected.ram = ram;
+      if (gpu) selected.gpu = gpu;
+      if (storage) selected.storage = storage;
+      if (cooler) selected.cooler = cooler;
+      if (pcCase) selected.case = pcCase;
+      if (psu) selected.psu = psu;
+      if (os) selected.os = os;
+      return selected;
+    };
+
+    let picked = pickDeterministicBuild();
+    let explanation = `Selected balanced verified parts in stock targeting ~A$${budgetAUD.toLocaleString('en-AU')} for ${rawUseCase}.`;
+
+    if (aiClient && process.env.GEMINI_API_KEY && publishedCatalog.length > 0) {
+      try {
+        const partListSummary = ['cpu', 'motherboard', 'ram', 'gpu', 'storage', 'cooler', 'case', 'psu', 'os']
+          .map((cat) => {
+            const list = byCat(cat)
+              .slice(0, 14)
+              .map((p) => `${p.id}|${p.name}|A$${p.price}|socket=${p.socket || ''}|ram=${p.ramType || ''}|ff=${p.formFactor || ''}|w=${p.wattage || ''}`);
+            return `${cat.toUpperCase()}:\n${list.join('\n')}`;
+          })
+          .join('\n\n');
+
+        const aiResp = await aiClient.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `Customer Request: "${rawPrompt || rawUseCase}"
+Target Budget (components only, AUD): A$${budgetAUD}
+Primary Use Case: ${rawUseCase}
+
+Choose ONLY part IDs from the QTR Published Inventory below. Match socket, DDR4 vs DDR5 RAM, motherboard/case form factor, and PSU wattage headroom cleanly. Never invent IDs or external links.
+
+${partListSummary}`,
+          config: {
+            systemInstruction:
+              'You are QTR Quick Tech Repairs AI Build Assistant. Output valid JSON selecting compatible verified part IDs from the provided catalogue list and a 2-sentence explanation in plain Australian English.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                cpuId: { type: Type.STRING },
+                motherboardId: { type: Type.STRING },
+                ramId: { type: Type.STRING },
+                gpuId: { type: Type.STRING },
+                storageId: { type: Type.STRING },
+                coolerId: { type: Type.STRING },
+                caseId: { type: Type.STRING },
+                psuId: { type: Type.STRING },
+                osId: { type: Type.STRING },
+                explanation: { type: Type.STRING }
+              }
+            }
+          }
+        });
+
+        const parsed = JSON.parse((aiResp.text || '{}').trim());
+        const partMap = new Map(publishedCatalog.map((p) => [p.id, p]));
+        const aiCandidate: Partial<Record<string, BuilderPart>> = {};
+        const keyMap: Array<[string, string]> = [
+          ['cpu', 'cpuId'],
+          ['motherboard', 'motherboardId'],
+          ['ram', 'ramId'],
+          ['gpu', 'gpuId'],
+          ['storage', 'storageId'],
+          ['cooler', 'coolerId'],
+          ['case', 'caseId'],
+          ['psu', 'psuId'],
+          ['os', 'osId']
+        ];
+        for (const [cat, key] of keyMap) {
+          const found = parsed[key] ? partMap.get(String(parsed[key])) : undefined;
+          if (found && found.category === cat) aiCandidate[cat] = found;
+        }
+        if (aiCandidate.cpu && aiCandidate.motherboard && aiCandidate.ram && aiCandidate.gpu) {
+          const checkReport = evaluateBuildCompatibility(aiCandidate, publishedCatalog);
+          if (checkReport.status !== 'RED') {
+            picked = { ...picked, ...aiCandidate };
+          }
+          if (typeof parsed.explanation === 'string' && parsed.explanation.trim()) {
+            explanation = parsed.explanation.trim();
+          }
+        }
+      } catch (err) {
+        console.warn('AI build assistant deterministic fallback used:', (err as any)?.message || err);
+      }
+    }
+
+    const report = evaluateBuildCompatibility(picked, publishedCatalog);
+    const totalPrice = Object.values(picked).reduce((sum, part) => sum + (part?.price || 0), 0);
+    const safeExplanation = explanation.replace(/https?:\/\/(?:www\.)?centrecom\.com\.au[^\s)]*/gi, 'Centre Com');
+
+    res.json({
+      success: true,
+      budgetAUD,
+      useCase: rawUseCase,
+      buildParts: picked,
+      totalPrice,
+      compatibilityReport: report,
+      explanation: safeExplanation,
+      attribution: 'PC components sourced from Centre Com.'
+    });
+  } catch (error: any) {
+    console.error('Error in AI build assistant:', error);
+    res.status(500).json({ success: false, error: error.message || 'AI Build Assistant failed' });
+  }
+});
+
+// Tracker: POST /api/track (supports Reference + Email verification OR Repair trackingToken)
 app.post('/api/track', (req: Request, res: Response) => {
   try {
     const rawLookup = String(req.body?.referenceNumber || req.body?.lookup || '').trim();
     const rawEmail = String(req.body?.email || '').trim().toLowerCase();
-    if (!rawLookup) {
-      res.status(400).json({ success: false, error: 'Reference number is required.' });
+    const rawToken = String(req.body?.trackingToken || req.body?.token || '').trim();
+
+    if (!rawLookup && !rawToken) {
+      res.status(400).json({ success: false, error: 'Reference number or tracking token is required.' });
       return;
     }
 
     const lookup = rawLookup.toLowerCase();
     const db = readDatabase();
+
+    // Direct token-based repair lookup (never exposes PII or technician notes)
+    if (rawToken) {
+      const tokenRepair = db.repairRequests.find(
+        (r) =>
+          r.trackingToken &&
+          r.trackingToken === rawToken &&
+          (!lookup || r.referenceNumber.toLowerCase() === lookup)
+      );
+      if (tokenRepair) {
+        const emailMatches = Boolean(rawEmail && (tokenRepair.email || '').trim().toLowerCase() === rawEmail);
+        res.json({
+          success: true,
+          type: 'repair',
+          accessMode: emailMatches ? 'email' : 'token',
+          record: buildCustomerSafeRepairDto(tokenRepair, { accessVia: emailMatches ? 'email_verified' : 'token' })
+        });
+        return;
+      }
+    }
 
     const checkOwnership = (
       recordEmail: string | undefined,
@@ -1761,7 +2445,7 @@ app.post('/api/track', (req: Request, res: Response) => {
           success: false,
           requiresEmailVerification: true,
           referenceNumber,
-          error: 'Please enter the customer email address used on this order or request to unlock tracking.'
+          error: 'Please enter the customer email address (or private repair token) used on this request to unlock tracking.'
         });
         return true;
       }
@@ -1778,40 +2462,51 @@ app.post('/api/track', (req: Request, res: Response) => {
     };
 
     const orderMatch = db.pcOrders.find(
-      (o) => o.referenceNumber.toLowerCase() === lookup || (rawEmail && o.email.toLowerCase() === rawEmail && o.email.toLowerCase() === lookup)
+      (o) =>
+        (o.referenceNumber || '').toLowerCase() === lookup ||
+        (rawEmail && (o.email || '').trim().toLowerCase() === rawEmail && (o.email || '').trim().toLowerCase() === lookup)
     );
     if (orderMatch) {
       checkOwnership(orderMatch.email, orderMatch.referenceNumber, () => ({
         type: 'pc_order',
+        accessMode: 'email',
         record: buildCustomerSafeOrderDto(orderMatch)
       }));
       return;
     }
 
     const repairMatch = db.repairRequests.find(
-      (r) => r.referenceNumber.toLowerCase() === lookup || (rawEmail && r.email.toLowerCase() === rawEmail && r.email.toLowerCase() === lookup)
+      (r) =>
+        (r.referenceNumber || '').toLowerCase() === lookup ||
+        (rawEmail && (r.email || '').trim().toLowerCase() === rawEmail && (r.email || '').trim().toLowerCase() === lookup)
     );
     if (repairMatch) {
       checkOwnership(repairMatch.email, repairMatch.referenceNumber, () => ({
         type: 'repair',
-        record: repairMatch
+        accessMode: 'email',
+        record: buildCustomerSafeRepairDto(repairMatch, { accessVia: 'email_verified' })
       }));
       return;
     }
 
     const upgradeMatch = db.upgradeRequests.find(
-      (u) => u.referenceNumber.toLowerCase() === lookup || (rawEmail && u.email.toLowerCase() === rawEmail && u.email.toLowerCase() === lookup)
+      (u) =>
+        (u.referenceNumber || '').toLowerCase() === lookup ||
+        (rawEmail && (u.email || '').trim().toLowerCase() === rawEmail && (u.email || '').trim().toLowerCase() === lookup)
     );
     if (upgradeMatch) {
       checkOwnership(upgradeMatch.email, upgradeMatch.referenceNumber, () => ({
         type: 'upgrade',
-        record: upgradeMatch
+        accessMode: 'email',
+        record: { ...upgradeMatch, status: normalizeRepairStage(upgradeMatch.status) }
       }));
       return;
     }
 
     const pcMatch = db.customPcQuotes.find(
-      (p) => p.referenceNumber.toLowerCase() === lookup || (rawEmail && p.email.toLowerCase() === rawEmail && p.email.toLowerCase() === lookup)
+      (p) =>
+        (p.referenceNumber || '').toLowerCase() === lookup ||
+        (rawEmail && (p.email || '').trim().toLowerCase() === rawEmail && (p.email || '').trim().toLowerCase() === lookup)
     );
     if (pcMatch) {
       checkOwnership(pcMatch.email, pcMatch.referenceNumber, () => ({
@@ -1823,7 +2518,7 @@ app.post('/api/track', (req: Request, res: Response) => {
 
     res.status(404).json({
       success: false,
-      error: `No matching order or service request found for "${rawLookup}". Verify both your reference number and customer email.`
+      error: `No matching order or service request found for "${rawLookup || rawToken}". Verify both your reference number and customer email.`
     });
   } catch (error) {
     console.error('Error in POST /api/track:', error);
@@ -1831,18 +2526,38 @@ app.post('/api/track', (req: Request, res: Response) => {
   }
 });
 
-// Tracker: GET /api/track/:lookup (requires matching email query param across all record types)
+// Tracker: GET /api/track/:lookup (requires matching email query param OR valid repair tracking token)
 app.get('/api/track/:lookup', (req: Request, res: Response) => {
   try {
     const rawLookup = (req.params.lookup || '').trim();
     const rawEmail = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
-    if (!rawLookup) {
+    const rawToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    if (!rawLookup && !rawToken) {
       res.status(400).json({ success: false, error: 'Lookup parameter required' });
       return;
     }
 
     const lookup = rawLookup.toLowerCase();
     const db = readDatabase();
+
+    if (rawToken) {
+      const tokenRepair = db.repairRequests.find(
+        (r) =>
+          r.trackingToken &&
+          r.trackingToken === rawToken &&
+          (!lookup || r.referenceNumber.toLowerCase() === lookup || r.trackingToken === rawLookup)
+      );
+      if (tokenRepair) {
+        const emailMatches = Boolean(rawEmail && (tokenRepair.email || '').trim().toLowerCase() === rawEmail);
+        res.json({
+          success: true,
+          type: 'repair',
+          accessMode: emailMatches ? 'email' : 'token',
+          record: buildCustomerSafeRepairDto(tokenRepair, { accessVia: emailMatches ? 'email_verified' : 'token' })
+        });
+        return;
+      }
+    }
 
     const respondWithOwnership = (
       recordEmail: string | undefined,
@@ -1856,7 +2571,7 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
           success: false,
           requiresEmailVerification: true,
           referenceNumber,
-          error: 'Enter the customer email address used when lodging this request to unlock live tracking.'
+          error: 'Enter the customer email address (or private repair token) used when lodging this request to unlock live tracking.'
         });
         return;
       }
@@ -1872,7 +2587,9 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
     };
 
     const orderMatch = db.pcOrders.find(
-      (o) => o.referenceNumber.toLowerCase() === lookup || o.email.toLowerCase() === lookup
+      (o) =>
+        (o.referenceNumber || '').toLowerCase() === lookup ||
+        (o.email || '').trim().toLowerCase() === lookup
     );
     if (orderMatch) {
       respondWithOwnership(orderMatch.email, orderMatch.referenceNumber, 'pc_order', buildCustomerSafeOrderDto(orderMatch));
@@ -1880,23 +2597,37 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
     }
 
     const repairMatch = db.repairRequests.find(
-      (r) => r.referenceNumber.toLowerCase() === lookup || r.email.toLowerCase() === lookup
+      (r) =>
+        (r.referenceNumber || '').toLowerCase() === lookup ||
+        (r.email || '').trim().toLowerCase() === lookup
     );
     if (repairMatch) {
-      respondWithOwnership(repairMatch.email, repairMatch.referenceNumber, 'repair', repairMatch);
+      respondWithOwnership(
+        repairMatch.email,
+        repairMatch.referenceNumber,
+        'repair',
+        buildCustomerSafeRepairDto(repairMatch, { accessVia: 'email_verified' })
+      );
       return;
     }
 
     const upgradeMatch = db.upgradeRequests.find(
-      (u) => u.referenceNumber.toLowerCase() === lookup || u.email.toLowerCase() === lookup
+      (u) =>
+        (u.referenceNumber || '').toLowerCase() === lookup ||
+        (u.email || '').trim().toLowerCase() === lookup
     );
     if (upgradeMatch) {
-      respondWithOwnership(upgradeMatch.email, upgradeMatch.referenceNumber, 'upgrade', upgradeMatch);
+      respondWithOwnership(upgradeMatch.email, upgradeMatch.referenceNumber, 'upgrade', {
+        ...upgradeMatch,
+        status: normalizeRepairStage(upgradeMatch.status)
+      });
       return;
     }
 
     const pcMatch = db.customPcQuotes.find(
-      (p) => p.referenceNumber.toLowerCase() === lookup || p.email.toLowerCase() === lookup
+      (p) =>
+        (p.referenceNumber || '').toLowerCase() === lookup ||
+        (p.email || '').trim().toLowerCase() === lookup
     );
     if (pcMatch) {
       respondWithOwnership(pcMatch.email, pcMatch.referenceNumber, 'custom_pc', pcMatch);
@@ -2202,25 +2933,243 @@ app.delete('/api/admin/reviews/:id', verifyAdmin, (req: Request, res: Response) 
   }
 });
 
-// Update repair request status
-app.post('/api/admin/repairs/:id/status', verifyAdmin, (req: Request, res: Response) => {
+// Update repair request status & full repair operations (8-stage workflow, private notes, customer updates, quote, parts, collection, callback)
+const handleAdminRepairStatusUpdate = (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { status, technicianNotes } = req.body;
+    const {
+      status,
+      technicianNotes,
+      privateAdminNotes,
+      note,
+      newCustomerUpdate,
+      repairQuote,
+      partsRequired,
+      collectionDetails,
+      callbackScheduledAt
+    } = req.body || {};
     const db = readDatabase();
     const repair = db.repairRequests.find((r) => r.id === id);
     if (!repair) {
       res.status(404).json({ success: false, error: 'Repair request not found' });
       return;
     }
-    if (status) repair.status = status;
-    if (technicianNotes !== undefined) repair.technicianNotes = technicianNotes;
-    repair.updatedAt = new Date().toISOString();
+    const now = new Date().toISOString();
+    const adminActor = (req as any).adminUser?.email || 'Workshop Admin';
+    let statusUpdateEmailDraft: { subject: string; body: string } | null = null;
+
+    if (status !== undefined) {
+      const legacyMap = new Set([
+        ...REPAIR_STAGES,
+        'Under Review',
+        'Assessment & Quote',
+        'In Progress',
+        'Ready for Pickup'
+      ]);
+      if (!legacyMap.has(String(status).trim())) {
+        res.status(400).json({
+          success: false,
+          error: `Invalid repair stage "${status}". Allowed stages: ${REPAIR_STAGES.join(', ')}`
+        });
+        return;
+      }
+      const nextStage: RepairStage = normalizeRepairStage(String(status));
+      const changed = repair.status !== nextStage;
+      repair.status = nextStage;
+      repair.stageHistory = repair.stageHistory || [];
+      repair.stageHistory.push({
+        stage: nextStage,
+        updatedAt: now,
+        updatedBy: adminActor,
+        note: note ? String(note).trim() : technicianNotes ? String(technicianNotes).trim() : undefined
+      });
+
+      if (changed) {
+        const trackingUrl =
+          repair.confirmationEmail?.trackingUrl ||
+          `/track?ref=${encodeURIComponent(repair.referenceNumber)}&token=${encodeURIComponent(repair.trackingToken || '')}`;
+        statusUpdateEmailDraft = buildRepairStatusUpdateEmail({
+          customerName: repair.customerName,
+          referenceNumber: repair.referenceNumber,
+          newStatus: nextStage,
+          trackingUrl,
+          publicUpdateMessage: newCustomerUpdate ? String(newCustomerUpdate).trim() : undefined
+        });
+      }
+    }
+
+    if (technicianNotes !== undefined) repair.technicianNotes = String(technicianNotes);
+    if (privateAdminNotes !== undefined) repair.privateAdminNotes = String(privateAdminNotes);
+
+    if (newCustomerUpdate && String(newCustomerUpdate).trim()) {
+      repair.customerUpdates = repair.customerUpdates || [];
+      repair.customerUpdates.unshift({
+        id: `upd-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        message: String(newCustomerUpdate).trim(),
+        createdAt: now,
+        author: 'QTR Workshop'
+      });
+    }
+
+    if (repairQuote !== undefined) {
+      if (repairQuote === null) {
+        repair.repairQuote = null;
+      } else if (typeof repairQuote === 'object') {
+        repair.repairQuote = {
+          amountAUD: Math.max(0, Number(repairQuote.amountAUD || 0)),
+          summary: String(repairQuote.summary || '').trim(),
+          status: ['pending', 'sent', 'approved', 'declined'].includes(repairQuote.status)
+            ? repairQuote.status
+            : 'sent',
+          sentAt: repairQuote.sentAt || now,
+          respondedAt: repairQuote.respondedAt || null,
+          customerDecisionNote: repairQuote.customerDecisionNote || null
+        };
+      }
+    }
+
+    if (Array.isArray(partsRequired)) {
+      repair.partsRequired = partsRequired
+        .filter((p: any) => p && String(p.name || '').trim())
+        .map((p: any, idx: number) => ({
+          id: String(p.id || `rpart-${Date.now()}-${idx}`),
+          name: String(p.name).trim(),
+          status: ['Pending', 'Ordered', 'Received', 'Cancelled'].includes(p.status) ? p.status : 'Pending',
+          eta: p.eta ? String(p.eta).trim() : undefined
+        }));
+    }
+
+    if (collectionDetails && typeof collectionDetails === 'object') {
+      repair.collectionDetails = {
+        method: ['Workshop Collection', 'Courier Return', 'Pending'].includes(collectionDetails.method)
+          ? collectionDetails.method
+          : 'Pending',
+        location: collectionDetails.location ? String(collectionDetails.location).trim() : undefined,
+        readyWindow: collectionDetails.readyWindow ? String(collectionDetails.readyWindow).trim() : undefined,
+        trackingNumber: collectionDetails.trackingNumber ? String(collectionDetails.trackingNumber).trim() : undefined,
+        notes: collectionDetails.notes ? String(collectionDetails.notes).trim() : undefined
+      };
+    }
+
+    if (callbackScheduledAt !== undefined) {
+      repair.callbackScheduledAt = callbackScheduledAt ? String(callbackScheduledAt).trim() : null;
+      if (repair.callbackScheduledAt && repair.phone) {
+        db.callLogs = db.callLogs || [];
+        const existingCall = db.callLogs.find(
+          (c) => c.relatedReference === repair.referenceNumber && c.status !== 'Completed'
+        );
+        if (!existingCall) {
+          db.callLogs.unshift({
+            id: `call-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            customerName: repair.customerName,
+            phone: repair.phone,
+            email: repair.email,
+            relatedReference: repair.referenceNumber,
+            relatedType: 'Repair',
+            priority: repair.serviceSpeed === 'Express' ? 'Urgent' : 'Normal',
+            status: 'Call Scheduled',
+            scheduledFor: repair.callbackScheduledAt,
+            notes: `Scheduled callback from Repair ${repair.referenceNumber}`,
+            history: [
+              {
+                status: 'Call Scheduled',
+                note: `Scheduled for ${repair.callbackScheduledAt}`,
+                timestamp: now,
+                actor: adminActor
+              }
+            ],
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+      }
+    }
+
+    repair.updatedAt = now;
     writeDatabase(db);
-    res.json({ success: true, repair });
+    res.json({ success: true, repair, statusUpdateEmailDraft });
   } catch (error) {
     console.error('Error updating repair:', error);
     res.status(500).json({ success: false, error: 'Failed to update repair status' });
+  }
+};
+app.post('/api/admin/repairs/:id/status', verifyAdmin, handleAdminRepairStatusUpdate);
+app.put('/api/admin/repairs/:id/status', verifyAdmin, handleAdminRepairStatusUpdate);
+app.put('/api/admin/repairs/:id', verifyAdmin, handleAdminRepairStatusUpdate);
+
+// Record real Gmail confirmation or status-update dispatch for a repair request (prevents duplicates unless resend=true)
+app.post('/api/admin/repairs/:id/email-log', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { kind, status, gmailMessageId, errorMessage, subject, body, resend } = req.body || {};
+    const db = readDatabase();
+    const repair = db.repairRequests.find((r) => r.id === id);
+    if (!repair) {
+      res.status(404).json({ success: false, error: 'Repair request not found' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const adminEmail = (req as any).adminUser?.email || 'n10a.yt@gmail.com';
+    const emailKind = kind === 'status_update' ? 'status_update' : 'confirmation';
+
+    if (emailKind === 'confirmation') {
+      if (repair.confirmationEmail?.status === 'sent' && !resend) {
+        res.status(409).json({
+          success: false,
+          duplicate: true,
+          error: 'Initial repair confirmation email has already been sent for this request. Enable resend to send again.'
+        });
+        return;
+      }
+      repair.confirmationEmail = {
+        ...(repair.confirmationEmail || {
+          subject: subject || 'Your QTR Repair Request Has Been Received',
+          body: body || '',
+          trackingUrl: `/track?ref=${encodeURIComponent(repair.referenceNumber)}&token=${encodeURIComponent(repair.trackingToken || '')}`,
+          queuedAt: repair.createdAt
+        }),
+        status: status === 'sent' ? 'sent' : 'failed',
+        sentAt: status === 'sent' ? now : null,
+        gmailMessageId: gmailMessageId || null,
+        errorMessage: errorMessage || null
+      };
+    } else if (repair.confirmationEmail) {
+      const notified = new Set(repair.confirmationEmail.notifiedStatuses || []);
+      if (notified.has(repair.status) && !resend) {
+        res.status(409).json({
+          success: false,
+          duplicate: true,
+          error: `A status update email for "${repair.status}" has already been sent. Enable resend to send again.`
+        });
+        return;
+      }
+      if (status === 'sent') {
+        notified.add(repair.status);
+        repair.confirmationEmail.notifiedStatuses = Array.from(notified);
+        repair.confirmationEmail.lastStatusNotified = repair.status;
+      }
+    }
+
+    db.gmailAuditLogs = db.gmailAuditLogs || [];
+    db.gmailAuditLogs.unshift({
+      id: `gml-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      action: resend ? 'resend' : 'send',
+      recipientEmail: repair.email,
+      recipientName: repair.customerName,
+      relatedReference: repair.referenceNumber,
+      subject: String(subject || repair.confirmationEmail?.subject || `QTR Repair ${repair.referenceNumber}`),
+      status: status === 'sent' ? 'sent' : 'failed',
+      errorMessage: errorMessage ? String(errorMessage) : undefined,
+      gmailMessageId: gmailMessageId ? String(gmailMessageId) : undefined,
+      adminEmail,
+      createdAt: now
+    });
+    repair.updatedAt = now;
+    writeDatabase(db);
+    res.json({ success: true, repair });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to record repair email status' });
   }
 });
 
@@ -2781,7 +3730,7 @@ app.post('/api/admin/customer-motherboards/:id/action', verifyAdmin, (req: Reque
 app.post('/api/admin/products/:id/moderation', verifyAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { action, productUrl, imageUrl, priceAUD, isBoxPhoto, centreComUrlVerified, note, adminUser } = req.body;
+    const { action, productUrl, imageUrl, undersideImageUrl, priceAUD, isBoxPhoto, centreComUrlVerified, note, adminUser } = req.body;
     const allowedActions = new Set(['approve_publish', 'reject_box_photo', 'flag_issue', 'update_metadata', 'unpublish']);
     if (!allowedActions.has(action)) {
       res.status(400).json({ success: false, error: 'Invalid moderation action' });
@@ -2794,6 +3743,7 @@ app.post('/api/admin/products/:id/moderation', verifyAdmin, async (req: Request,
       {
         productUrl,
         imageUrl,
+        undersideImageUrl,
         priceAUD: priceAUD !== undefined && priceAUD !== null && priceAUD !== '' ? Number(priceAUD) : undefined,
         isBoxPhoto,
         centreComUrlVerified,
@@ -2932,6 +3882,888 @@ app.post('/api/admin/repair-centrecom-catalog', verifyAdmin, async (_req: Reques
 });
 
 // ==========================================
+// ADMIN CSV / JSON CATALOGUE IMPORT, HISTORY, ROLLBACK, AI PRICE CHECKER & GMAIL LOGS
+// ==========================================
+interface CatalogImportBatch {
+  batchId: string;
+  importedAt: string;
+  importedBy: string;
+  appliedCount: number;
+  createdCount: number;
+  updatedCount: number;
+  rolledBackAt: string | null;
+  summary: string;
+  previousSnapshot: FirebaseProduct[];
+}
+
+function readImportHistory(): CatalogImportBatch[] {
+  try {
+    const file = getReadableDataPath('catalog_import_history.json');
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch {
+    // Ignore corrupt history read
+  }
+  return [];
+}
+
+function writeImportHistory(batches: CatalogImportBatch[]) {
+  const file = getWritableDataPath('catalog_import_history.json');
+  fs.writeFileSync(file, JSON.stringify(batches.slice(0, 25), null, 2), 'utf-8');
+}
+
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseCatalogImportRows(payload: any): { rows: any[]; parseError?: string } {
+  if (Array.isArray(payload?.rows)) return { rows: payload.rows };
+  if (typeof payload?.jsonText === 'string' && payload.jsonText.trim()) {
+    try {
+      const parsed = JSON.parse(payload.jsonText.trim());
+      if (Array.isArray(parsed)) return { rows: parsed };
+      return { rows: [], parseError: 'JSON payload must be an array of product objects.' };
+    } catch (e: any) {
+      return { rows: [], parseError: `Invalid JSON: ${e?.message || 'parse error'}` };
+    }
+  }
+  if (typeof payload?.csvText === 'string' && payload.csvText.trim()) {
+    const lines = payload.csvText
+      .split(/\r?\n/)
+      .map((l: string) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 2) {
+      return { rows: [], parseError: 'CSV must include a header row and at least one product row.' };
+    }
+    const headers = parseCsvLine(lines[0]).map((h) => h.trim());
+    const rows = lines.slice(1).map((line: string) => {
+      const cols = parseCsvLine(line);
+      const obj: Record<string, any> = {};
+      headers.forEach((h, idx) => {
+        obj[h] = cols[idx] ?? '';
+      });
+      return obj;
+    });
+    return { rows };
+  }
+  return { rows: [], parseError: 'Provide rows, jsonText, or csvText.' };
+}
+
+function validateImportRows(rows: any[], existing: any[]) {
+  const existingMap = new Map(existing.map((p) => [p.productId, p]));
+  const existingNameKeys = new Set(
+    existing.map((p) => `${(p.manufacturer || '').trim().toLowerCase()}::${(p.model || '').trim().toLowerCase()}`)
+  );
+  const seenIds = new Set<string>();
+  const seenNameKeys = new Set<string>();
+
+  const validRows: any[] = [];
+  const invalidRows: Array<{ index: number; productId?: string; reason: string }> = [];
+  const duplicates: Array<{ index: number; productId: string; reason: string }> = [];
+
+  rows.forEach((raw, idx) => {
+    const productId = String(raw.productId || raw.id || '').trim();
+    const manufacturer = String(raw.manufacturer || raw.brand || '').trim();
+    const model = String(raw.model || raw.name || '').trim();
+    const category = String(raw.category || '').trim().toLowerCase();
+    const priceAUD = Number(raw.priceAUD ?? raw.price);
+    const productUrl = String(raw.productUrl || raw.centreComUrl || '').trim();
+    const imageUrl = raw.imageUrl ? String(raw.imageUrl).trim() : null;
+    const stockStatus = String(raw.stockStatus || 'in_stock').trim();
+
+    if (!productId || !manufacturer || !model || !category) {
+      invalidRows.push({ index: idx + 1, productId, reason: 'Missing required productId, manufacturer, model, or category.' });
+      return;
+    }
+    if (!Number.isFinite(priceAUD) || priceAUD <= 0) {
+      invalidRows.push({ index: idx + 1, productId, reason: 'priceAUD must be a positive number.' });
+      return;
+    }
+    if (productUrl && !firebaseCentrecomService.isValidCentreComUrl(productUrl)) {
+      invalidRows.push({ index: idx + 1, productId, reason: 'productUrl must point to https://www.centrecom.com.au/...' });
+      return;
+    }
+
+    const nameKey = `${manufacturer.toLowerCase()}::${model.toLowerCase()}`;
+    if (seenIds.has(productId) || seenNameKeys.has(nameKey)) {
+      duplicates.push({ index: idx + 1, productId, reason: 'Duplicate entry within this import batch.' });
+      return;
+    }
+    seenIds.add(productId);
+    seenNameKeys.add(nameKey);
+
+    const existingProd = existingMap.get(productId);
+    if (!existingProd && existingNameKeys.has(nameKey)) {
+      duplicates.push({ index: idx + 1, productId, reason: 'Same manufacturer + model already exists under another productId.' });
+      return;
+    }
+
+    validRows.push({
+      productId,
+      manufacturer,
+      model,
+      category,
+      priceAUD,
+      productUrl,
+      imageUrl,
+      stockStatus,
+      operation: existingProd ? 'update' : 'create',
+      previousPriceAUD: existingProd ? existingProd.priceAUD : null
+    });
+  });
+
+  return { validRows, invalidRows, duplicates };
+}
+
+// POST /api/admin/catalogue/import-preview
+app.post('/api/admin/catalogue/import-preview', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const { rows, parseError } = parseCatalogImportRows(req.body);
+    if (parseError) {
+      res.status(400).json({ success: false, error: parseError });
+      return;
+    }
+    const existing = await firebaseCentrecomService.getAllProducts();
+    const preview = validateImportRows(rows, existing);
+    res.json({
+      success: true,
+      totalRows: rows.length,
+      ...preview
+    });
+  } catch (error: any) {
+    console.error('Import preview error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to parse import preview' });
+  }
+});
+
+// POST /api/admin/catalogue/import-commit
+app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const { rows, parseError } = parseCatalogImportRows(req.body);
+    if (parseError) {
+      res.status(400).json({ success: false, error: parseError });
+      return;
+    }
+    const snapshot = await firebaseCentrecomService.getRawSnapshot();
+    const { validRows, invalidRows, duplicates } = validateImportRows(rows, snapshot);
+    if (validRows.length === 0) {
+      res.status(400).json({
+        success: false,
+        error: 'No valid non-duplicate rows to import.',
+        invalidRows,
+        duplicates
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    for (const row of validRows) {
+      const existing = await firebaseCentrecomService.getProduct(row.productId);
+      if (existing) {
+        await firebaseCentrecomService.saveProduct({
+          ...existing,
+          manufacturer: row.manufacturer,
+          model: row.model,
+          category: row.category,
+          priceAUD: row.priceAUD,
+          lastKnownPriceAUD: row.priceAUD,
+          productUrl: row.productUrl || existing.productUrl,
+          stockStatus: row.stockStatus as any,
+          lastCheckedAt: now,
+          lastSuccessfulCheckAt: now,
+          updatedAt: now
+        });
+        updatedCount++;
+      } else {
+        await firebaseCentrecomService.saveProduct({
+          productId: row.productId,
+          manufacturer: row.manufacturer,
+          model: row.model,
+          category: row.category,
+          retailer: 'Centre Com',
+          productUrl: row.productUrl,
+          priceAUD: row.priceAUD,
+          currency: 'AUD',
+          imageUrl: null,
+          published: false,
+          imageReviewStatus: 'awaiting_verified_photo',
+          imageSource: 'unverified',
+          isBoxPhoto: false,
+          centreComUrlVerified: Boolean(row.productUrl),
+          specifications: {},
+          status: 'needs_review',
+          lastCheckedAt: now,
+          lastSuccessfulCheckAt: null,
+          priceSource: 'Centre Com',
+          lastKnownPriceAUD: row.priceAUD,
+          refreshAttempts: 0,
+          nextRefreshAt: null,
+          createdAt: now,
+          updatedAt: now,
+          lastErrorCode: 'AWAITING_VERIFIED_NON_BOX_PHOTO',
+          stockStatus: row.stockStatus as any
+        });
+        createdCount++;
+      }
+    }
+
+    const batch: CatalogImportBatch = {
+      batchId: `imp-${Date.now()}`,
+      importedAt: now,
+      importedBy: (req as any).adminUser?.email || 'Workshop Admin',
+      appliedCount: validRows.length,
+      createdCount,
+      updatedCount,
+      rolledBackAt: null,
+      summary: `Imported ${validRows.length} rows (${createdCount} created awaiting verified photo, ${updatedCount} updated).`,
+      previousSnapshot: snapshot
+    };
+    const history = readImportHistory();
+    history.unshift(batch);
+    writeImportHistory(history);
+
+    res.json({
+      success: true,
+      batch: {
+        batchId: batch.batchId,
+        importedAt: batch.importedAt,
+        importedBy: batch.importedBy,
+        appliedCount: batch.appliedCount,
+        createdCount: batch.createdCount,
+        updatedCount: batch.updatedCount,
+        summary: batch.summary
+      },
+      skippedInvalidCount: invalidRows.length,
+      skippedDuplicateCount: duplicates.length
+    });
+  } catch (error: any) {
+    console.error('Import commit error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to commit catalogue import' });
+  }
+});
+
+// GET /api/admin/catalogue/import-history
+app.get('/api/admin/catalogue/import-history', verifyAdmin, (_req: Request, res: Response) => {
+  try {
+    const history = readImportHistory().map(({ previousSnapshot: _snap, ...meta }) => meta);
+    res.json({ success: true, history });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Failed to load import history' });
+  }
+});
+
+// POST /api/admin/catalogue/import-rollback/:batchId
+app.post('/api/admin/catalogue/import-rollback/:batchId', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const history = readImportHistory();
+    const target = history.find((b) => b.batchId === req.params.batchId);
+    if (!target) {
+      res.status(404).json({ success: false, error: 'Import batch not found' });
+      return;
+    }
+    if (target.rolledBackAt) {
+      res.status(409).json({ success: false, error: 'This import batch has already been rolled back.' });
+      return;
+    }
+
+    const restoredCount = await firebaseCentrecomService.restoreRawSnapshot(target.previousSnapshot);
+    target.rolledBackAt = new Date().toISOString();
+    writeImportHistory(history);
+
+    res.json({
+      success: true,
+      restoredCount,
+      message: `Rolled back batch ${target.batchId} cleanly (${restoredCount} records restored).`
+    });
+  } catch (error: any) {
+    console.error('Rollback error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to rollback batch' });
+  }
+});
+
+// POST /api/admin/ai-price-checker - Admin AI anomaly & staleness price checker
+app.post('/api/admin/ai-price-checker', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const category = typeof req.body?.category === 'string' ? req.body.category : undefined;
+    const products = await firebaseCentrecomService.getAllProducts(category ? { category } : undefined);
+    const nowMs = Date.now();
+
+    const findings = products
+      .map((p) => {
+        const flags: string[] = [];
+        if (p.priceAUD === null || p.priceAUD <= 0) flags.push('Missing AUD price');
+        if (!p.lastSuccessfulCheckAt || nowMs - new Date(p.lastSuccessfulCheckAt).getTime() > 48 * 3600 * 1000) {
+          flags.push('Price check older than 48h');
+        }
+        if (p.status === 'price_check_failed' || p.status === 'needs_review') {
+          flags.push(`Status: ${p.status}`);
+        }
+        if (p.lastKnownPriceAUD && p.priceAUD && Math.abs(p.priceAUD - p.lastKnownPriceAUD) / p.lastKnownPriceAUD > 0.25) {
+          flags.push('Large price variance (>25%)');
+        }
+        if (flags.length === 0) return null;
+        return {
+          productId: p.productId,
+          name: `${p.manufacturer} ${p.model}`,
+          category: p.category,
+          priceAUD: p.priceAUD,
+          published: p.published,
+          flags
+        };
+      })
+      .filter(Boolean);
+
+    let aiSummary = `Checked ${products.length} Centre Com catalog items: ${findings.length} item(s) flagged for pricing refresh or review.`;
+    if (aiClient && process.env.GEMINI_API_KEY) {
+      try {
+        const resp = await aiClient.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `You are QTR's internal pricing analyst. Summarize top pricing actions in 3 short plain-text bullets from this check (${products.length} items total, ${findings.length} flagged): ${JSON.stringify(
+            findings.slice(0, 12)
+          )}`
+        });
+        if (resp.text) aiSummary = resp.text.trim();
+      } catch (err) {
+        console.warn('AI price checker fallback used:', (err as any)?.message || err);
+      }
+    }
+
+    res.json({
+      success: true,
+      checkedAt: new Date().toISOString(),
+      totalInspected: products.length,
+      flaggedCount: findings.length,
+      findings: findings.slice(0, 40),
+      aiSummary
+    });
+  } catch (error: any) {
+    console.error('AI price checker error:', error);
+    res.status(500).json({ success: false, error: error.message || 'AI price check failed' });
+  }
+});
+
+// GET /api/admin/gmail-logs - Retrieve Gmail audit log records
+app.get('/api/admin/gmail-logs', verifyAdmin, (_req: Request, res: Response) => {
+  try {
+    const db = readDatabase();
+    res.json({ success: true, logs: db.gmailAuditLogs || [] });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Failed to read Gmail audit logs' });
+  }
+});
+
+// POST /api/admin/gmail-logs - Record verified real Gmail send/failure/inbox audit log
+app.post('/api/admin/gmail-logs', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const { action, recipientEmail, recipientName, relatedReference, subject, status, errorMessage, gmailMessageId } = req.body || {};
+    if (!subject || !status) {
+      res.status(400).json({ success: false, error: 'subject and status are required' });
+      return;
+    }
+
+    const db = readDatabase();
+    db.gmailAuditLogs = db.gmailAuditLogs || [];
+    const entry: GmailAuditLog = {
+      id: `gml-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      action: action === 'resend' ? 'resend' : action === 'read_inbox' ? 'read_inbox' : 'send',
+      recipientEmail: String(recipientEmail || ''),
+      recipientName: recipientName ? String(recipientName) : undefined,
+      relatedReference: relatedReference ? String(relatedReference) : undefined,
+      subject: String(subject),
+      status: status === 'sent' ? 'sent' : 'failed',
+      errorMessage: errorMessage ? String(errorMessage) : undefined,
+      gmailMessageId: gmailMessageId ? String(gmailMessageId) : undefined,
+      adminEmail: (req as any).adminUser?.email || 'n10a.yt@gmail.com',
+      createdAt: new Date().toISOString()
+    };
+
+    db.gmailAuditLogs.unshift(entry);
+    db.gmailAuditLogs = db.gmailAuditLogs.slice(0, 200);
+    writeDatabase(db);
+    res.status(201).json({ success: true, log: entry });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Failed to record Gmail log' });
+  }
+});
+
+// ==========================================
+// ADMIN PRICING RULES, DAILY 6AM MELBOURNE MONITOR, CALLS, SMS, APPOINTMENTS & AUDIT LOGS
+// ==========================================
+
+app.get('/api/admin/pricing-config', verifyAdmin, (_req: Request, res: Response) => {
+  const db = readDatabase();
+  res.json({
+    success: true,
+    pricingConfig: db.pricingConfig || {
+      schedule: { ...DEFAULT_MELBOURNE_SCHEDULE },
+      rules: { ...DEFAULT_PRICING_RULE_CONFIG },
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'system'
+    },
+    stats: firebaseCentrecomService.getStats()
+  });
+});
+
+app.put('/api/admin/pricing-config', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const db = readDatabase();
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const current = db.pricingConfig || {
+      schedule: { ...DEFAULT_MELBOURNE_SCHEDULE },
+      rules: { ...DEFAULT_PRICING_RULE_CONFIG },
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'system'
+    };
+    const nextSchedule = req.body?.schedule
+      ? {
+          enabled: req.body.schedule.enabled !== false,
+          hourMelbourne: Math.max(0, Math.min(23, Number(req.body.schedule.hourMelbourne ?? current.schedule.hourMelbourne))),
+          minuteMelbourne: Math.max(0, Math.min(59, Number(req.body.schedule.minuteMelbourne ?? current.schedule.minuteMelbourne)))
+        }
+      : current.schedule;
+
+    const nextRules = req.body?.rules
+      ? {
+          mode: req.body.rules.mode === 'markup_margin' ? ('markup_margin' as const) : ('centrecom_passthrough' as const),
+          markupPercent: Math.max(0, Number(req.body.rules.markupPercent ?? current.rules.markupPercent)),
+          marginPercent: Math.max(0, Math.min(89, Number(req.body.rules.marginPercent ?? current.rules.marginPercent))),
+          gstIncluded: req.body.rules.gstIncluded !== false,
+          roundingMode: ['none', 'nearest_dollar', '99_cents'].includes(req.body.rules.roundingMode)
+            ? req.body.rules.roundingMode
+            : current.rules.roundingMode,
+          minSellingPriceAUD: Math.max(0, Number(req.body.rules.minSellingPriceAUD ?? current.rules.minSellingPriceAUD)),
+          minProfitAUD: Math.max(0, Number(req.body.rules.minProfitAUD ?? current.rules.minProfitAUD)),
+          suspiciousChangePercentThreshold: Math.max(
+            1,
+            Number(req.body.rules.suspiciousChangePercentThreshold ?? current.rules.suspiciousChangePercentThreshold)
+          ),
+          autoApproveMinorChanges: req.body.rules.autoApproveMinorChanges !== false
+        }
+      : current.rules;
+
+    db.pricingConfig = {
+      schedule: nextSchedule,
+      rules: nextRules,
+      updatedAt: new Date().toISOString(),
+      updatedBy: adminEmail
+    };
+    writeDatabase(db);
+    appendSecurityLog({
+      actorEmail: adminEmail,
+      action: 'update_pricing_config',
+      target: 'pricingConfig',
+      outcome: 'allowed',
+      detail: `mode=${nextRules.mode}, schedule=${nextSchedule.hourMelbourne}:${String(nextSchedule.minuteMelbourne).padStart(2, '0')} Australia/Melbourne`
+    });
+    res.json({ success: true, pricingConfig: db.pricingConfig, stats: firebaseCentrecomService.getStats() });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to save pricing configuration' });
+  }
+});
+
+app.get('/api/admin/daily-monitor-runs', verifyAdmin, (_req: Request, res: Response) => {
+  const db = readDatabase();
+  res.json({
+    success: true,
+    runs: db.dailyMonitorRuns || [],
+    stats: firebaseCentrecomService.getStats(),
+    prebuiltSummary: prebuiltCatalogService.getLatestMonitorSummary()
+  });
+});
+
+app.post('/api/admin/daily-monitor/run', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const force = req.body?.force !== false;
+    const maxBatchSize = Math.min(50, Math.max(1, Number(req.body?.maxBatchSize || 15)));
+    const centrecomRun = await firebaseCentrecomService.runDailyMelbourneCheck({
+      force,
+      triggerSource: 'admin_manual',
+      maxBatchSize
+    });
+    const prebuiltSnapshot = await prebuiltCatalogService.runDailyMonitor({ triggerSource: 'admin_manual' });
+    appendSecurityLog({
+      actorEmail: adminEmail,
+      action: 'run_daily_centrecom_monitor',
+      target: 'centrecom_catalog',
+      outcome: 'allowed',
+      detail: centrecomRun.reason
+    });
+    res.json({
+      success: true,
+      centrecomRun,
+      prebuiltSnapshot,
+      stats: firebaseCentrecomService.getStats()
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Daily monitor run failed' });
+  }
+});
+
+app.get('/api/admin/price-history', verifyAdmin, (req: Request, res: Response) => {
+  const limit = Math.min(1000, Math.max(10, Number(req.query.limit || 250)));
+  const history = firebaseCentrecomService.getAllPriceHistory(limit);
+  res.json({ success: true, count: history.length, history });
+});
+
+app.get('/api/admin/price-history/export.csv', verifyAdmin, (_req: Request, res: Response) => {
+  const csv = firebaseCentrecomService.exportPriceHistoryCsv();
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="qtr-centrecom-price-history.csv"');
+  res.send(csv);
+});
+
+// Cron endpoint for external/Vercel scheduled 6:00 AM Australia/Melbourne checks
+const handleCronDailyPriceCheck = async (req: Request, res: Response) => {
+  try {
+    const configuredSecret = process.env.CRON_SECRET?.trim();
+    if (configuredSecret) {
+      const authHeader = String(req.headers.authorization || '');
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : String(req.query.secret || '').trim();
+      if (token !== configuredSecret) {
+        res.status(401).json({ success: false, error: 'Invalid cron authorization secret' });
+        return;
+      }
+    }
+    const force = req.query.force === '1';
+    const result = await firebaseCentrecomService.runDailyMelbourneCheck({
+      force,
+      triggerSource: 'vercel_cron',
+      maxBatchSize: 20
+    });
+    const prebuiltSnapshot = result.skipped
+      ? null
+      : await prebuiltCatalogService.runDailyMonitor({ triggerSource: 'daily_scheduler' });
+    res.json({
+      success: true,
+      ...result,
+      prebuiltChecked: Boolean(prebuiltSnapshot),
+      melbourneTime: getMelbourneDateParts()
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Cron execution failed' });
+  }
+};
+app.get('/api/cron/daily-price-check', handleCronDailyPriceCheck);
+app.post('/api/cron/daily-price-check', handleCronDailyPriceCheck);
+
+// Call Management CRUD
+app.get('/api/admin/calls', verifyAdmin, (_req: Request, res: Response) => {
+  const db = readDatabase();
+  res.json({
+    success: true,
+    statuses: CALL_MANAGEMENT_STATUSES,
+    calls: db.callLogs || []
+  });
+});
+
+app.post('/api/admin/calls', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const { customerName, phone, email, relatedReference, relatedType, priority, status, scheduledFor, notes } = req.body || {};
+    if (!customerName || !phone) {
+      res.status(400).json({ success: false, error: 'customerName and phone are required' });
+      return;
+    }
+    const nextStatus = (CALL_MANAGEMENT_STATUSES as readonly string[]).includes(status)
+      ? status
+      : 'To Call';
+    const now = new Date().toISOString();
+    const actor = (req as any).adminUser?.email || 'Workshop Admin';
+    const entry: CallLogRecord = {
+      id: `call-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      customerName: String(customerName).trim(),
+      phone: String(phone).trim(),
+      email: email ? String(email).trim().toLowerCase() : undefined,
+      relatedReference: relatedReference ? String(relatedReference).trim() : undefined,
+      relatedType: ['Repair', 'Order', 'Upgrade', 'Enquiry', 'Other'].includes(relatedType) ? relatedType : 'Other',
+      priority: priority === 'Urgent' ? 'Urgent' : 'Normal',
+      status: nextStatus,
+      scheduledFor: scheduledFor ? String(scheduledFor).trim() : null,
+      notes: notes ? String(notes).trim() : '',
+      history: [{ status: nextStatus, note: notes ? String(notes).trim() : 'Call entry created.', timestamp: now, actor }],
+      createdAt: now,
+      updatedAt: now
+    };
+    const db = readDatabase();
+    db.callLogs = db.callLogs || [];
+    db.callLogs.unshift(entry);
+    writeDatabase(db);
+    res.status(201).json({ success: true, call: entry });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to create call log' });
+  }
+});
+
+app.put('/api/admin/calls/:id', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const db = readDatabase();
+    const call = (db.callLogs || []).find((c) => c.id === req.params.id);
+    if (!call) {
+      res.status(404).json({ success: false, error: 'Call log not found' });
+      return;
+    }
+    const { status, scheduledFor, notes, priority, historyNote } = req.body || {};
+    const now = new Date().toISOString();
+    const actor = (req as any).adminUser?.email || 'Workshop Admin';
+    if (status && (CALL_MANAGEMENT_STATUSES as readonly string[]).includes(status)) {
+      call.status = status;
+      call.history = call.history || [];
+      call.history.unshift({
+        status,
+        note: historyNote ? String(historyNote).trim() : notes ? String(notes).trim() : `Status changed to ${status}`,
+        timestamp: now,
+        actor
+      });
+    }
+    if (scheduledFor !== undefined) call.scheduledFor = scheduledFor ? String(scheduledFor).trim() : null;
+    if (notes !== undefined) call.notes = String(notes).trim();
+    if (priority === 'Urgent' || priority === 'Normal') call.priority = priority;
+    call.updatedAt = now;
+    writeDatabase(db);
+    res.json({ success: true, call });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to update call log' });
+  }
+});
+
+app.delete('/api/admin/calls/:id', verifyAdmin, (req: Request, res: Response) => {
+  const db = readDatabase();
+  db.callLogs = (db.callLogs || []).filter((c) => c.id !== req.params.id);
+  writeDatabase(db);
+  res.json({ success: true });
+});
+
+// SMS Management (Optional SMS integration + consent + STOP opt-outs)
+app.get('/api/admin/sms', verifyAdmin, (_req: Request, res: Response) => {
+  const db = readDatabase();
+  const configured = isSmsConfigured();
+  res.json({
+    success: true,
+    twilioConfigured: configured,
+    smsConfigured: configured,
+    statusLabel: configured ? 'Configured' : 'SMS not configured',
+    logs: db.smsLogs || [],
+    optOuts: db.smsOptOuts || []
+  });
+});
+
+app.post('/api/admin/sms/opt-out', verifyAdmin, (req: Request, res: Response) => {
+  const { phone, optedOut } = req.body || {};
+  const parsed = normalizeAustralianMobile(phone);
+  if (!parsed.valid || !parsed.e164) {
+    res.status(400).json({ success: false, error: parsed.error || 'Valid Australian mobile number required' });
+    return;
+  }
+  const db = readDatabase();
+  const set = new Set(db.smsOptOuts || []);
+  if (optedOut === false) set.delete(parsed.e164);
+  else set.add(parsed.e164);
+  db.smsOptOuts = Array.from(set);
+  writeDatabase(db);
+  res.json({ success: true, phone: parsed.e164, optOuts: db.smsOptOuts });
+});
+
+app.post('/api/admin/sms/send', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const { phone, recipientName, relatedReference, message, hasConsent, dedupeKey } = req.body || {};
+    if (!isSmsConfigured()) {
+      res.status(200).json({
+        success: false,
+        unconfigured: true,
+        smsConfigured: false,
+        statusLabel: 'SMS not configured',
+        error: 'SMS not configured — email notifications continue normally.'
+      });
+      return;
+    }
+    if (!message || !String(message).trim()) {
+      res.status(400).json({ success: false, error: 'SMS message body is required' });
+      return;
+    }
+    const db = readDatabase();
+    const eligibility = canSendSmsToRecipient({
+      phone,
+      hasConsent: hasConsent !== false,
+      optedOutNumbers: db.smsOptOuts || []
+    });
+    const now = new Date().toISOString();
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+
+    if (!eligibility.allowed || !eligibility.e164) {
+      res.status(400).json({ success: false, error: eligibility.reason || 'Recipient not eligible for SMS' });
+      return;
+    }
+
+    if (dedupeKey && (db.smsLogs || []).some((l) => l.dedupeKey === dedupeKey && l.status === 'sent')) {
+      res.status(409).json({ success: false, error: 'Duplicate SMS suppressed (already delivered for this trigger).' });
+      return;
+    }
+
+    const smsRes = await dispatchOptionalSms(eligibility.e164, String(message).trim());
+    const entry: SmsLogRecord = {
+      id: `sms-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      recipientPhone: eligibility.e164,
+      recipientName: recipientName ? String(recipientName).trim() : undefined,
+      relatedReference: relatedReference ? String(relatedReference).trim() : undefined,
+      message: String(message).trim(),
+      triggerType: 'manual',
+      status: smsRes.ok ? 'sent' : smsRes.unconfigured ? 'unconfigured' : 'failed',
+      providerSid: smsRes.providerSid || null,
+      errorMessage: smsRes.error || null,
+      dedupeKey: dedupeKey ? String(dedupeKey) : null,
+      sentAt: now,
+      sentBy: adminEmail
+    };
+    db.smsLogs = db.smsLogs || [];
+    db.smsLogs.unshift(entry);
+    writeDatabase(db);
+
+    if (!smsRes.ok) {
+      res.status(smsRes.unconfigured ? 200 : 502).json({
+        success: false,
+        unconfigured: Boolean(smsRes.unconfigured),
+        smsConfigured: !smsRes.unconfigured,
+        error: smsRes.error,
+        log: entry
+      });
+      return;
+    }
+
+    res.json({ success: true, log: entry });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to send SMS' });
+  }
+});
+
+// Appointments CRUD (workshop bookings + Google Calendar event linkage)
+app.get('/api/admin/appointments', verifyAdmin, (_req: Request, res: Response) => {
+  const db = readDatabase();
+  res.json({ success: true, appointments: db.appointments || [] });
+});
+
+app.post('/api/admin/appointments', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const { customerName, customerEmail, customerPhone, serviceType, relatedReference, scheduledStart, scheduledEnd, status, notes, googleCalendarEventId } = req.body || {};
+    if (!customerName || !scheduledStart) {
+      res.status(400).json({ success: false, error: 'customerName and scheduledStart are required' });
+      return;
+    }
+    const now = new Date().toISOString();
+    const record: AppointmentRecord = {
+      id: `apt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      customerName: String(customerName).trim(),
+      customerEmail: customerEmail ? String(customerEmail).trim().toLowerCase() : undefined,
+      customerPhone: customerPhone ? String(customerPhone).trim() : undefined,
+      serviceType: ['Repair Drop-off', 'Collection', 'PC Build Consultation', 'Upgrade Assessment'].includes(serviceType)
+        ? serviceType
+        : 'Repair Drop-off',
+      relatedReference: relatedReference ? String(relatedReference).trim() : undefined,
+      scheduledStart: String(scheduledStart),
+      scheduledEnd: scheduledEnd ? String(scheduledEnd) : undefined,
+      status: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled'].includes(status) ? status : 'Scheduled',
+      notes: notes ? String(notes).trim() : undefined,
+      googleCalendarEventId: googleCalendarEventId || null,
+      createdAt: now,
+      updatedAt: now
+    };
+    const db = readDatabase();
+    db.appointments = db.appointments || [];
+    db.appointments.unshift(record);
+    writeDatabase(db);
+    res.status(201).json({ success: true, appointment: record });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to create appointment' });
+  }
+});
+
+app.put('/api/admin/appointments/:id', verifyAdmin, (req: Request, res: Response) => {
+  const db = readDatabase();
+  const apt = (db.appointments || []).find((a) => a.id === req.params.id);
+  if (!apt) {
+    res.status(404).json({ success: false, error: 'Appointment not found' });
+    return;
+  }
+  const { status, scheduledStart, scheduledEnd, notes, googleCalendarEventId } = req.body || {};
+  if (status && ['Scheduled', 'Confirmed', 'Completed', 'Cancelled'].includes(status)) apt.status = status;
+  if (scheduledStart) apt.scheduledStart = String(scheduledStart);
+  if (scheduledEnd !== undefined) apt.scheduledEnd = scheduledEnd ? String(scheduledEnd) : undefined;
+  if (notes !== undefined) apt.notes = notes ? String(notes) : undefined;
+  if (googleCalendarEventId !== undefined) apt.googleCalendarEventId = googleCalendarEventId || null;
+  apt.updatedAt = new Date().toISOString();
+  writeDatabase(db);
+  res.json({ success: true, appointment: apt });
+});
+
+app.delete('/api/admin/appointments/:id', verifyAdmin, (req: Request, res: Response) => {
+  const db = readDatabase();
+  db.appointments = (db.appointments || []).filter((a) => a.id !== req.params.id);
+  writeDatabase(db);
+  res.json({ success: true });
+});
+
+// Admin Integrations Health & Security Audit Logs
+app.get('/api/admin/integrations', verifyAdmin, (_req: Request, res: Response) => {
+  const db = readDatabase();
+  res.json({
+    success: true,
+    ...getIntegrationStatusSummary(),
+    counts: {
+      gmailLogs: (db.gmailAuditLogs || []).length,
+      smsLogs: (db.smsLogs || []).length,
+      appointments: (db.appointments || []).length,
+      dailyRuns: (db.dailyMonitorRuns || []).length,
+      securityLogs: (db.securityLogs || []).length
+    }
+  });
+});
+
+app.get('/api/admin/security-logs', verifyAdmin, (_req: Request, res: Response) => {
+  const db = readDatabase();
+  res.json({ success: true, logs: db.securityLogs || [] });
+});
+
+// Explicit JSON 404 & Error handlers for /api/* (never return HTML for API failures)
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: 'API endpoint not found' });
+});
+
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  if (req.path.startsWith('/api')) {
+    res.status(err?.status || 500).json({
+      success: false,
+      error: err?.message || 'Internal server error'
+    });
+    return;
+  }
+  next(err);
+});
+
+// ==========================================
 // VITE / STATIC SERVING
 // ==========================================
 async function startServer() {
@@ -2957,4 +4789,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (process.env.QTR_NO_LISTEN !== '1' && !process.env.VERCEL && process.env.NODE_ENV !== 'test') {
+  startServer();
+}

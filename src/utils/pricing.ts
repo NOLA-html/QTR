@@ -38,6 +38,36 @@ export interface CustomPcProduct {
     networking?: string;
   };
   features: string[];
+  categoryTier?: 'Budget' | 'Mid-range' | 'High performance' | 'Specialist';
+  useCaseTags?: string[];
+  filterTags?: string[];
+  researchSummary?: string;
+  pricingStatus?: 'Live verified' | 'Recently verified' | 'Last known' | 'Estimated' | 'Unavailable' | 'Needs manual review';
+  lastPriceVerifiedAt?: string;
+  assembledMaxPrice?: number;
+  assembledStartingPrice?: number;
+  swapSuggestions?: Array<{
+    missingPartName: string;
+    category: string;
+    reason: string;
+    suggestedPartId: string;
+    suggestedPartName: string;
+    suggestedPriceAUD: number;
+  }>;
+}
+
+export const ASSEMBLY_MAX_FEE_AUD = 250.0;
+export const ASSEMBLY_MIN_FEE_AUD = 100.0;
+
+export function getPrebuiltPricingBreakdown(basePrice: number) {
+  const partsSubtotal = Math.max(0, Number(basePrice || 0));
+  return {
+    partsSubtotal,
+    minAssemblyFee: ASSEMBLY_MIN_FEE_AUD,
+    maxAssemblyFee: ASSEMBLY_MAX_FEE_AUD,
+    assembledStartingPrice: partsSubtotal + ASSEMBLY_MIN_FEE_AUD,
+    assembledMaxPrice: partsSubtotal + ASSEMBLY_MAX_FEE_AUD
+  };
 }
 
 export type AssemblyPackageId = 'minimum' | 'medium' | 'full' | 'fast';

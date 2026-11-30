@@ -18,6 +18,7 @@ import {
   ShoppingBag
 } from 'lucide-react';
 import { useCart } from '../context/CartContext.tsx';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 import {
   formatAud,
   resolveAssemblyPackage
@@ -206,15 +207,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         disclaimerVersion: disclaimerData.version
       };
 
-      const res = await fetch('/api/orders', {
+      const { ok, data, error } = await safeFetchJson<any>('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to submit order enquiry.');
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to submit order enquiry.');
       }
 
       setShowDisclaimerModal(false);
@@ -246,13 +246,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       ].filter((p) => Boolean(p.id));
 
       if (recheckParts.length > 0) {
-        const recheckRes = await fetch('/api/centrecom/recheck', {
+        const { ok, data: recheckData } = await safeFetchJson<any>('/api/centrecom/recheck', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ parts: recheckParts })
         });
-        const recheckData = await recheckRes.json();
-        if (recheckData.priceChanges && recheckData.priceChanges.length > 0) {
+        if (ok && recheckData?.priceChanges && recheckData.priceChanges.length > 0) {
           setPriceChanges(
             recheckData.priceChanges.map((ch: any) => ({
               partId: ch.id,
@@ -425,10 +424,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       <PeripheralsWarningModal
         isOpen={showPeripheralsModal}
         onAcknowledge={() => setShowPeripheralsModal(false)}
-        onCancel={() => {
-          setShowPeripheralsModal(false);
-          onNavigate?.('builder');
-        }}
+        onCancel={() => setShowPeripheralsModal(false)}
       />
 
       {/* Page Header */}

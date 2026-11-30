@@ -13,10 +13,15 @@ import {
   Package,
   Gauge,
   Bell,
-  Calendar
+  Calendar,
+  KeyRound,
+  Paperclip,
+  MessageSquare,
+  DollarSign
 } from 'lucide-react';
-import { ORDER_STAGES } from '../../server/orderLogic.ts';
+import { ORDER_STAGES, REPAIR_STAGES, normalizeRepairStage } from '../../server/orderLogic.ts';
 import { formatAud } from '../utils/pricing.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface TrackPageProps {
   initialCode?: string;
@@ -26,40 +31,48 @@ interface TrackPageProps {
 export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNavigate }) => {
   const [lookupQuery, setLookupQuery] = useState(initialCode);
   const [customerEmail, setCustomerEmail] = useState('');
+  const [trackingToken, setTrackingToken] = useState('');
   const [requiresEmail, setRequiresEmail] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recordData, setRecordData] = useState<any | null>(null);
   const [recordType, setRecordType] = useState<string | null>(null);
+  const [accessMode, setAccessMode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [quoteNote, setQuoteNote] = useState('');
+  const [quoteSubmitting, setQuoteSubmitting] = useState(false);
+  const [quoteFeedback, setQuoteFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const performLookup = async (code: string, emailOverride?: string) => {
+  const performLookup = async (code: string, emailOverride?: string, tokenOverride?: string) => {
     const q = code.trim();
     const em = (emailOverride !== undefined ? emailOverride : customerEmail).trim().toLowerCase();
-    if (!q) return;
+    const tok = (tokenOverride !== undefined ? tokenOverride : trackingToken).trim();
+    if (!q && !tok) return;
 
     setLoading(true);
     setError(null);
     setRecordData(null);
+    setQuoteFeedback(null);
 
     try {
-      const res = await fetch('/api/track', {
+      const { ok, data, error: fetchErr } = await safeFetchJson('/api/track', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          referenceNumber: q,
-          email: em || undefined
+          referenceNumber: q || undefined,
+          email: em || undefined,
+          trackingToken: tok || undefined
         })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        if (data.requiresEmailVerification) {
+      if (!ok || !data?.success) {
+        if (data?.requiresEmailVerification) {
           setRequiresEmail(true);
         }
-        throw new Error(data.error || 'No record found with that reference code.');
+        throw new Error(fetchErr || data?.error || 'No record found with that reference code.');
       }
       setRequiresEmail(false);
       setRecordData(data.record);
       setRecordType(data.type);
+      setAccessMode(data.accessMode || 'email');
     } catch (err: any) {
       setError(err.message || 'Service tracking lookup failed.');
     } finally {
@@ -67,24 +80,71 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
     }
   };
 
+  const handleQuoteResponse = async (decision: 'approved' | 'declined') => {
+    if (!recordData?.referenceNumber) return;
+    setQuoteSubmitting(true);
+    setQuoteFeedback(null);
+    try {
+      const { ok, data, error: fetchErr } = await safeFetchJson('/api/repairs/quote-response', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          referenceNumber: recordData.referenceNumber,
+          email: customerEmail.trim().toLowerCase() || undefined,
+          trackingToken: trackingToken.trim() || undefined,
+          decision,
+          note: quoteNote.trim() || undefined
+        })
+      });
+      if (!ok || !data?.success || !data?.repair) {
+        throw new Error(fetchErr || data?.error || 'Could not record your quote decision.');
+      }
+      setRecordData(data.repair);
+      setQuoteNote('');
+      setQuoteFeedback({
+        type: 'success',
+        text: decision === 'approved' ? 'Quote approved. We will proceed with your repair.' : 'Quote declined. We have recorded your decision.'
+      });
+    } catch (err: any) {
+      setQuoteFeedback({
+        type: 'error',
+        text: err?.message || 'Failed to submit quote decision.'
+      });
+    } finally {
+      setQuoteSubmitting(false);
+    }
+  };
+
   useEffect(() => {
-    if (initialCode) {
-      setLookupQuery(initialCode);
-      performLookup(initialCode);
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const refParam = (params.get('ref') || params.get('code') || initialCode || '').trim();
+      const tokenParam = (params.get('token') || '').trim();
+      if (tokenParam) {
+        setTrackingToken(tokenParam);
+      }
+      if (refParam) {
+        setLookupQuery(refParam);
+      }
+      if (tokenParam) {
+        performLookup(refParam, undefined, tokenParam);
+      } else if (refParam) {
+        setRequiresEmail(true);
+      }
+    } catch {
+      if (initialCode) {
+        setLookupQuery(initialCode);
+        setRequiresEmail(true);
+      }
     }
   }, [initialCode]);
 
-  const repairStages = [
-    'Received',
-    'Under Review',
-    'Assessment & Quote',
-    'In Progress',
-    'Ready for Pickup',
-    'Completed'
-  ];
+  const activeRepairStages = REPAIR_STAGES.filter((s) => s !== 'Cancelled');
 
   const getRepairStageIndex = (status: string) => {
-    const idx = repairStages.indexOf(status);
+    const normalized = normalizeRepairStage(status);
+    if (normalized === 'Cancelled') return -1;
+    const idx = activeRepairStages.indexOf(normalized as any);
     return idx === -1 ? 0 : idx;
   };
 
@@ -155,35 +215,52 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
             }}
             className="rounded-md border border-slate-200 bg-white p-5 sm:p-6"
           >
-            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
               <div>
                 <label htmlFor="reference" className="text-[12.5px] font-semibold text-slate-700">
-                  Reference number <span className="text-rose-600">*</span>
+                  Reference number {!trackingToken.trim() && <span className="text-rose-600">*</span>}
                 </label>
                 <input
                   id="reference"
                   type="text"
-                  required
+                  required={!trackingToken.trim()}
                   value={lookupQuery}
                   onChange={(e) => setLookupQuery(e.target.value)}
                   placeholder="e.g. QTR-ORD-5120 or QTR-REP-1024"
-                  className="mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3.5 font-mono text-[14px] uppercase tracking-wider text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
+                  className="mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3.5 font-mono text-[13.5px] uppercase tracking-wider text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
                 />
               </div>
 
               <div>
                 <label htmlFor="track-email" className="text-[12.5px] font-semibold text-slate-700">
-                  Customer email {requiresEmail ? <span className="text-rose-600">*</span> : <span className="text-slate-400 font-normal">(required to verify ownership)</span>}
+                  Customer email {requiresEmail && !trackingToken.trim() ? <span className="text-rose-600">*</span> : <span className="text-slate-400 font-normal">(or use token)</span>}
                 </label>
                 <input
                   id="track-email"
                   type="email"
-                  required={requiresEmail}
+                  required={requiresEmail && !trackingToken.trim()}
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3.5 text-[14px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
+                  className="mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3.5 text-[13.5px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="track-token" className="text-[12.5px] font-semibold text-slate-700">
+                  Private repair token <span className="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <KeyRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                  <input
+                    id="track-token"
+                    type="text"
+                    value={trackingToken}
+                    onChange={(e) => setTrackingToken(e.target.value)}
+                    placeholder="16-char repair token"
+                    className="h-11 w-full rounded-md border border-slate-300 pl-8 pr-3 font-mono text-[13px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
+                  />
+                </div>
               </div>
 
               <button
@@ -198,7 +275,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
             <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-brand-blue" />
-              Customer-safe tracking never exposes internal supplier invoices or private technician notes.
+              Customer-safe tracking verifies ownership via customer email or private repair token and never exposes internal supplier invoices or private technician notes.
             </p>
 
             {error && (
@@ -555,7 +632,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
               </div>
             </div>
           ) : (
-            /* Existing 6-stage Repair / Upgrade View */
+            /* 8-Stage Repair / Upgrade View */
             <div className="mt-6 rounded-md border border-slate-200 bg-white p-6 sm:p-8 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
                 <div>
@@ -570,18 +647,31 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                     <span className="font-mono text-[12.5px] text-slate-500">
                       {recordData.referenceNumber}
                     </span>
+                    {accessMode === 'token' && (
+                      <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                        Token View (PII Masked)
+                      </span>
+                    )}
                   </div>
                   <h2 className="mt-1.5 font-heading text-[20px] font-bold text-navy">
                     {recordData.manufacturerAndModel || recordData.pcName || recordData.prebuiltName || 'Workshop Service'}
                   </h2>
-                  <p className="mt-0.5 text-[12px] text-slate-500 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5" />
-                    Logged{' '}
-                    {new Date(recordData.createdAt).toLocaleDateString('en-AU', {
-                      day: 'numeric',
-                      month: 'long',
-                      year: 'numeric'
-                    })}
+                  <p className="mt-0.5 text-[12px] text-slate-500 flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" />
+                      Logged{' '}
+                      {new Date(recordData.createdAt).toLocaleDateString('en-AU', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric'
+                      })}
+                    </span>
+                    {recordData.attachmentFileName && (
+                      <span className="inline-flex items-center gap-1 text-slate-600">
+                        <Paperclip className="w-3.5 h-3.5 text-brand-blue" />
+                        Attachment: {recordData.attachmentFileName}
+                      </span>
+                    )}
                   </p>
                 </div>
 
@@ -589,8 +679,12 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                   <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
                     Current stage
                   </div>
-                  <div className="mt-0.5 font-heading text-[18px] font-extrabold text-brand-blue">
-                    {recordData.status}
+                  <div
+                    className={`mt-0.5 font-heading text-[18px] font-extrabold ${
+                      normalizeRepairStage(recordData.status) === 'Cancelled' ? 'text-rose-600' : 'text-brand-blue'
+                    }`}
+                  >
+                    {normalizeRepairStage(recordData.status)}
                   </div>
                   <div className="text-[12px] text-slate-500">
                     Service: <strong className="text-navy">{recordData.repairCategory || recordData.serviceSpeed || 'Standard'}</strong>
@@ -598,20 +692,36 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  Workflow Status
+              {normalizeRepairStage(recordData.status) === 'Cancelled' && (
+                <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-[12.5px] text-rose-800">
+                  This workshop ticket has been marked <strong>Cancelled</strong>. Contact QTR on 0493 711 832 if you wish to reopen it.
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
-                  {repairStages.map((stage, i) => {
+              )}
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                    8-Stage Repair Workflow
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {normalizeRepairStage(recordData.status) === 'Cancelled'
+                      ? 'Stage 8 · Cancelled'
+                      : `Step ${getRepairStageIndex(recordData.status) + 1} of ${activeRepairStages.length}`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                  {activeRepairStages.map((stage, i) => {
                     const currentIdx = getRepairStageIndex(recordData.status);
-                    const isCurrent = i === currentIdx;
-                    const isDone = i < currentIdx;
+                    const isCurrent = i === currentIdx && normalizeRepairStage(recordData.status) !== 'Cancelled';
+                    const isDone = currentIdx !== -1 && i < currentIdx;
+                    const historyMatch = Array.isArray(recordData.stageHistory)
+                      ? [...recordData.stageHistory].reverse().find((h: any) => normalizeRepairStage(h.stage) === stage)
+                      : null;
 
                     return (
                       <div
                         key={stage}
-                        className={`rounded-md border p-3 text-center transition-colors ${
+                        className={`rounded-md border p-2.5 text-center transition-colors ${
                           isCurrent
                             ? 'border-navy bg-navy text-white'
                             : isDone
@@ -623,12 +733,195 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                           {isDone && <CheckCircle2 className="w-3 h-3 text-brand-blue" />}
                           <span>0{i + 1}</span>
                         </div>
-                        <div className="mt-1 text-[11.5px] font-semibold leading-tight">{stage}</div>
+                        <div className="mt-1 text-[11px] font-semibold leading-tight">{stage}</div>
+                        {historyMatch?.updatedAt && (
+                          <div className={`mt-1 text-[9.5px] ${isCurrent ? 'text-sky-200' : 'text-slate-500'}`}>
+                            {new Date(historyMatch.updatedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               </div>
+
+              {Array.isArray(recordData.stageHistory) && recordData.stageHistory.length > 0 && (
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Stage History
+                  </div>
+                  <div className="space-y-1.5 text-[12px]">
+                    {recordData.stageHistory.map((h: any, idx: number) => (
+                      <div key={idx} className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                        <span className="font-semibold text-navy">{normalizeRepairStage(h.stage)}</span>
+                        <span className="text-[11px] text-slate-500">
+                          {new Date(h.updatedAt).toLocaleString('en-AU')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {recordData.preferredContactMethod && (
+                <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-[12.5px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong className="text-navy">Preferred contact method:</strong> {recordData.preferredContactMethod}
+                  </span>
+                  {recordData.callbackScheduledAt && (
+                    <span className="text-[12px] text-brand-blue font-semibold">
+                      Callback scheduled: {new Date(recordData.callbackScheduledAt).toLocaleString('en-AU')}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Interactive Repair Quote Card */}
+              {recordData.repairQuote && typeof recordData.repairQuote.amountAUD === 'number' && (
+                <div className="rounded-md border border-sky-200 bg-sky-50/60 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <DollarSign className="w-4 h-4 text-brand-blue" />
+                      <h3 className="font-heading text-[15.5px] font-bold text-navy">Repair Quote</h3>
+                    </div>
+                    <span
+                      className={`rounded px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                        recordData.repairQuote.status === 'approved'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : recordData.repairQuote.status === 'declined'
+                          ? 'bg-rose-100 text-rose-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {recordData.repairQuote.status || 'pending'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-baseline justify-between gap-3">
+                    <div className="text-[22px] font-extrabold font-heading text-navy">
+                      {formatAud(recordData.repairQuote.amountAUD)}
+                    </div>
+                    {recordData.repairQuote.quotedAt && (
+                      <div className="text-[11px] text-slate-500">
+                        Quoted {new Date(recordData.repairQuote.quotedAt).toLocaleString('en-AU')}
+                      </div>
+                    )}
+                  </div>
+
+                  {recordData.repairQuote.summary && (
+                    <p className="text-[13px] text-slate-700 leading-relaxed">{recordData.repairQuote.summary}</p>
+                  )}
+
+                  {recordData.repairQuote.customerDecisionNote && (
+                    <p className="text-[12px] text-slate-600 bg-white rounded border border-slate-200 px-3 py-2">
+                      <strong>Your note:</strong> {recordData.repairQuote.customerDecisionNote}
+                    </p>
+                  )}
+
+                  {quoteFeedback && (
+                    <div
+                      className={`rounded border px-3 py-2 text-[12px] ${
+                        quoteFeedback.type === 'success'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-rose-200 bg-rose-50 text-rose-700'
+                      }`}
+                    >
+                      {quoteFeedback.text}
+                    </div>
+                  )}
+
+                  {(recordData.repairQuote.status === 'pending' || !recordData.repairQuote.status) && (
+                    <div className="space-y-2.5 border-t border-sky-200 pt-3">
+                      <label htmlFor="quote-decision-note" className="block text-[12px] font-semibold text-navy">
+                        Optional note for the technician
+                      </label>
+                      <input
+                        id="quote-decision-note"
+                        type="text"
+                        value={quoteNote}
+                        onChange={(e) => setQuoteNote(e.target.value)}
+                        placeholder="e.g. Please go ahead, or ask a question before declining"
+                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-[12.5px] text-navy focus:border-brand-blue focus:outline-none"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={quoteSubmitting}
+                          onClick={() => handleQuoteResponse('approved')}
+                          className="inline-flex h-10 items-center justify-center rounded-md bg-emerald-600 px-4 text-[12.5px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          Approve Quote
+                        </button>
+                        <button
+                          type="button"
+                          disabled={quoteSubmitting}
+                          onClick={() => handleQuoteResponse('declined')}
+                          className="inline-flex h-10 items-center justify-center rounded-md border border-rose-300 bg-white px-4 text-[12.5px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          Decline Quote
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Parts Required List */}
+              {Array.isArray(recordData.partsRequired) && recordData.partsRequired.length > 0 && (
+                <div className="rounded-md border border-slate-200 bg-white p-4 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <Package className="w-4 h-4 text-brand-blue" />
+                    <h3 className="font-heading text-[14.5px] font-bold text-navy">Parts Required</h3>
+                  </div>
+                  <div className="divide-y divide-slate-100 rounded border border-slate-200">
+                    {recordData.partsRequired.map((part: any, idx: number) => (
+                      <div key={part.id || idx} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12.5px]">
+                        <span className="font-medium text-navy">{part.name || part.partName || 'Replacement part'}</span>
+                        <div className="flex items-center gap-3 text-[12px]">
+                          {typeof part.priceAUD === 'number' && (
+                            <span className="font-semibold text-navy">{formatAud(part.priceAUD)}</span>
+                          )}
+                          {part.status && (
+                            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                              {part.status}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Customer Updates Timeline */}
+              {Array.isArray(recordData.customerUpdates) && recordData.customerUpdates.length > 0 && (
+                <div className="rounded-md border border-slate-200 bg-white p-4 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-brand-blue" />
+                    <h3 className="font-heading text-[14.5px] font-bold text-navy">Workshop Updates</h3>
+                  </div>
+                  <div className="space-y-2">
+                    {recordData.customerUpdates.map((upd: any, idx: number) => (
+                      <div key={upd.id || idx} className="rounded border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[12.5px]">
+                        <p className="text-navy leading-relaxed">{upd.message || upd.text}</p>
+                        {upd.createdAt && (
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {new Date(upd.createdAt).toLocaleString('en-AU')}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Collection / Return Details */}
+              {recordData.collectionDetails && (
+                <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-4 text-[12.5px] text-emerald-950 space-y-1">
+                  <div className="font-bold text-navy">Collection &amp; Return Details</div>
+                  <p>{typeof recordData.collectionDetails === 'string' ? recordData.collectionDetails : recordData.collectionDetails.notes || JSON.stringify(recordData.collectionDetails)}</p>
+                </div>
+              )}
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-slate-200 pt-4 text-[12px] text-slate-500">
                 <span className="flex items-center gap-1.5">

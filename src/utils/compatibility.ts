@@ -8,7 +8,6 @@ export interface SuggestedAlternative {
   brand: string;
   category: string;
   price: number;
-  centreComUrl?: string | null;
 }
 
 export interface CompatibilityCheckItem {
@@ -24,6 +23,7 @@ export interface CompatibilityCheckItem {
 export interface CompatibilityReport {
   status: CompatibilityOverallStatus;
   statusLabel: 'GREEN – Compatible' | 'YELLOW – Needs Verification' | 'RED – Incompatible';
+  displayStatusLabel: 'Verified compatible' | 'Incompatible' | 'Potential issue' | 'Requires verification';
   hasAnyComponent: boolean;
   isCompleteBuild: boolean;
   estimatedWattage: number;
@@ -85,8 +85,7 @@ function pickAlternatives(
       name: p.name,
       brand: p.brand,
       category: p.category,
-      price: p.price,
-      centreComUrl: p.centreComUrl || null
+      price: p.price
     }));
 }
 
@@ -460,6 +459,25 @@ export function evaluateBuildCompatibility(
       ? 'YELLOW – Needs Verification'
       : 'GREEN – Compatible';
 
+  const hasPotentialIssue = checks.some(
+    (c) =>
+      c.status === 'warning' &&
+      (c.id === 'cooler-tdp-warning' ||
+        c.id === 'cpu-mobo-supplied' ||
+        (c.id === 'psu-wattage' && Boolean(psu?.wattage)))
+  );
+
+  const displayStatusLabel: CompatibilityReport['displayStatusLabel'] =
+    status === 'RED'
+      ? 'Incompatible'
+      : status === 'YELLOW'
+      ? !hasAnyComponent || checks.length === 0
+        ? 'Requires verification'
+        : hasPotentialIssue
+        ? 'Potential issue'
+        : 'Requires verification'
+      : 'Verified compatible';
+
   const issues = checks
     .filter((c) => c.status === 'fail' || c.status === 'warning')
     .map((c) => ({
@@ -482,6 +500,7 @@ export function evaluateBuildCompatibility(
   return {
     status,
     statusLabel,
+    displayStatusLabel,
     hasAnyComponent,
     isCompleteBuild,
     estimatedWattage,

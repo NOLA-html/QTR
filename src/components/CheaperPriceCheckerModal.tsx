@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
-  ExternalLink,
   ShieldAlert,
   Loader2,
   Check,
@@ -14,8 +13,9 @@ import {
   Sparkles,
   ArrowRight
 } from 'lucide-react';
-import { BuilderPart, getPartPriceAudit } from '../data/builderCatalog.ts';
+import { BuilderPart } from '../data/builderCatalog.ts';
 import { formatAud } from '../utils/pricing.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface CheaperPriceCheckerModalProps {
   isOpen: boolean;
@@ -55,7 +55,6 @@ export const CheaperPriceCheckerModal: React.FC<CheaperPriceCheckerModalProps> =
   // Active chosen component from build
   const activePart = Object.values(selectedParts).find((p) => p && p.id === selectedPartId) || initialPart || null;
   const centreComPrice = activePart?.price || 0;
-  const centreComAudit = activePart ? getPartPriceAudit(activePart) : null;
 
   // Reset form
   const handleReset = () => {
@@ -91,7 +90,7 @@ export const CheaperPriceCheckerModal: React.FC<CheaperPriceCheckerModalProps> =
     setSubmitting(true);
 
     try {
-      const res = await fetch('/api/cheaper-price-requests', {
+      const { ok, data, error } = await safeFetchJson<any>('/api/cheaper-price-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -101,7 +100,6 @@ export const CheaperPriceCheckerModal: React.FC<CheaperPriceCheckerModalProps> =
           partName: exactModel || activePart?.name || 'Custom Component',
           category: activePart?.category || 'component',
           centreComPrice: centreComPrice,
-          centreComUrl: centreComAudit?.centreComUrl || 'https://www.centrecom.com.au',
           competitorUrl: competitorUrl.trim(),
           competitorPrice: priceNum,
           isBrandNew,
@@ -110,9 +108,8 @@ export const CheaperPriceCheckerModal: React.FC<CheaperPriceCheckerModalProps> =
         })
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to evaluate price');
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to evaluate price');
       }
 
       setResult({
@@ -164,8 +161,8 @@ export const CheaperPriceCheckerModal: React.FC<CheaperPriceCheckerModalProps> =
           <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-600 space-y-1">
             <div className="flex items-center justify-between">
               <span className="font-bold text-slate-800">Primary Retail Source:</span>
-              <span className="font-mono text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold">
-                Centre Com (centrecom.com.au)
+              <span className="text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold">
+                PC components sourced from Centre Com.
               </span>
             </div>
             <p className="text-[11px] text-slate-500 leading-snug">
@@ -287,22 +284,10 @@ export const CheaperPriceCheckerModal: React.FC<CheaperPriceCheckerModalProps> =
                 {activePart && (
                   <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                     <span>
-                      Centre Com Reference Price:{' '}
+                      Catalogue Reference Price:{' '}
                       <strong className="text-slate-800">{formatAud(activePart.price)}</strong>
                     </span>
-                    {centreComAudit?.centreComUrl ? (
-                      <a
-                        href={centreComAudit.centreComUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-amber-700 hover:underline flex items-center gap-0.5"
-                      >
-                        <span>View on Centre Com</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : (
-                      <span className="text-slate-400">Centre Com URL pending verification</span>
-                    )}
+                    <span className="text-slate-500">PC components sourced from Centre Com.</span>
                   </div>
                 )}
               </div>

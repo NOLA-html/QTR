@@ -11,6 +11,7 @@ import {
 } from '../../server/orderLogic.ts';
 
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
+import { safeFetchJson } from '../utils/safeFetch.ts';
 
 interface AdminAssemblyPackagesTabProps {
   initialPackages?: AssemblyPackage[];
@@ -58,17 +59,16 @@ export const AdminAssemblyPackagesTab: React.FC<AdminAssemblyPackagesTabProps> =
     setErrorMsg(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch('/api/admin/assembly-packages', {
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/assembly-packages', {
         method: 'PUT',
         headers,
         body: JSON.stringify({ packages })
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      if (ok && data?.success) {
         showSuccess('3-Tier Assembly Packages saved and live across Builder & Checkout.');
         onSaved();
       } else {
-        setErrorMsg(data.error || 'Failed to save assembly packages.');
+        setErrorMsg(error || data?.error || 'Failed to save assembly packages.');
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed saving assembly packages.');
@@ -83,17 +83,16 @@ export const AdminAssemblyPackagesTab: React.FC<AdminAssemblyPackagesTabProps> =
     setErrorMsg(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const res = await fetch('/api/admin/config/notification-settings', {
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/config/notification-settings', {
         method: 'PUT',
         headers,
         body: JSON.stringify(notifSettings)
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      if (ok && data?.success) {
         showSuccess('Milestone notification automation settings updated.');
         onSaved();
       } else {
-        setErrorMsg(data.error || 'Failed to save notification settings.');
+        setErrorMsg(error || data?.error || 'Failed to save notification settings.');
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed saving notification settings.');

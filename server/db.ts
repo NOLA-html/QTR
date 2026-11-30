@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import {
   DEFAULT_ASSEMBLY_PACKAGES,
   type AssemblyPackage
@@ -8,27 +7,75 @@ import {
   createDefaultNotificationSettings,
   createEmptyOrderTests,
   normalizeLegacyOrderStage,
+  normalizeRepairStage,
   type CustomerNotification,
+  type GmailAuditLog,
   type NotificationSettings,
   type OrderPartItem,
   type OrderStage,
   type OrderStageEntry,
-  type OrderTestRecord
+  type OrderTestRecord,
+  type RepairAttachmentMeta,
+  type RepairStage,
+  type RepairStageEntry
 } from './orderLogic.ts';
+import {
+  DEFAULT_MELBOURNE_SCHEDULE,
+  type DailyMonitorScheduleConfig
+} from './melbourneSchedule.ts';
+import {
+  DEFAULT_PRICING_RULE_CONFIG,
+  type PricingRuleConfig
+} from './pricingRules.ts';
+import type { CallManagementStatus } from './repairWorkflow.ts';
+import { getReadableDataPath, getWritableDataPath, getWritableDataDir } from './storageDir.ts';
 
 export * from './orderLogic.ts';
-
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 export interface Review {
   id: string;
   name: string;
   date: string;
-  rating: number;
+  rating?: number | null;
   text: string;
   approved: boolean;
   serviceType?: string;
+}
+
+export interface RepairPublicUpdate {
+  id: string;
+  message: string;
+  createdAt: string;
+  author: string;
+}
+
+export interface RepairQuoteInfo {
+  amountAUD: number;
+  summary: string;
+  status: 'pending' | 'sent' | 'approved' | 'declined';
+  sentAt?: string | null;
+  respondedAt?: string | null;
+  customerDecisionNote?: string | null;
+}
+
+export interface RepairPartRequirement {
+  id: string;
+  name: string;
+  status: 'Pending' | 'Ordered' | 'Received' | 'Cancelled';
+  eta?: string;
+}
+
+export interface RepairConfirmationEmailRecord {
+  status: 'pending_dispatch' | 'sent' | 'failed';
+  subject: string;
+  body: string;
+  trackingUrl: string;
+  queuedAt: string;
+  sentAt?: string | null;
+  errorMessage?: string | null;
+  gmailMessageId?: string | null;
+  lastStatusNotified?: string | null;
+  notifiedStatuses?: string[];
 }
 
 export interface RepairRequest {
@@ -37,6 +84,8 @@ export interface RepairRequest {
   customerName: string;
   email: string;
   phone?: string;
+  preferredContactMethod?: 'Email' | 'Phone' | 'SMS';
+  smsOptIn?: boolean;
   deviceType: string;
   manufacturerAndModel: string;
   operatingSystem: string;
@@ -48,10 +97,26 @@ export interface RepairRequest {
   serviceSpeed: 'Regular' | 'Express';
   expressFee: number;
   additionalNotes?: string;
-  status: 'Received' | 'Under Review' | 'Assessment & Quote' | 'In Progress' | 'Ready for Pickup' | 'Completed';
+  status: RepairStage;
+  trackingToken?: string;
+  stageHistory?: RepairStageEntry[];
+  attachment?: RepairAttachmentMeta;
   createdAt: string;
   updatedAt: string;
   technicianNotes?: string;
+  privateAdminNotes?: string;
+  customerUpdates?: RepairPublicUpdate[];
+  repairQuote?: RepairQuoteInfo | null;
+  partsRequired?: RepairPartRequirement[];
+  collectionDetails?: {
+    method: 'Workshop Collection' | 'Courier Return' | 'Pending';
+    location?: string;
+    readyWindow?: string;
+    trackingNumber?: string;
+    notes?: string;
+  } | null;
+  callbackScheduledAt?: string | null;
+  confirmationEmail?: RepairConfirmationEmailRecord;
 }
 
 export interface UpgradeRequest {
@@ -69,7 +134,8 @@ export interface UpgradeRequest {
   serviceSpeed: 'Regular' | 'Express';
   expressFee: number;
   additionalNotes?: string;
-  status: 'Received' | 'Under Review' | 'Assessment & Quote' | 'In Progress' | 'Ready for Pickup' | 'Completed';
+  status: RepairStage | 'Under Review' | 'Assessment & Quote' | 'In Progress' | 'Ready for Pickup';
+  trackingToken?: string;
   createdAt: string;
   updatedAt: string;
   technicianNotes?: string;
@@ -158,6 +224,7 @@ export interface PcOrder {
   createdAt: string;
   updatedAt: string;
   technicianNotes?: string;
+  priceSnapshotLockedAt?: string;
 }
 
 export interface CheaperPriceRequest {
@@ -230,6 +297,92 @@ export interface CustomerSuppliedMotherboardRecord {
   updatedAt: string;
 }
 
+export interface CallLogHistoryEntry {
+  status: CallManagementStatus;
+  note: string;
+  timestamp: string;
+  actor: string;
+}
+
+export interface CallLogRecord {
+  id: string;
+  customerName: string;
+  phone: string;
+  email?: string;
+  relatedReference?: string;
+  relatedType?: 'Repair' | 'Order' | 'Upgrade' | 'Enquiry' | 'Other';
+  priority: 'Normal' | 'Urgent';
+  status: CallManagementStatus;
+  scheduledFor?: string | null;
+  notes?: string;
+  history: CallLogHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SmsLogRecord {
+  id: string;
+  recipientPhone: string;
+  recipientName?: string;
+  relatedReference?: string;
+  message: string;
+  triggerType: 'manual' | 'repair_confirmation' | 'status_change' | 'callback_reminder';
+  status: 'sent' | 'failed' | 'blocked_opt_out' | 'unconfigured';
+  providerSid?: string | null;
+  errorMessage?: string | null;
+  dedupeKey?: string | null;
+  sentAt: string;
+  sentBy: string;
+}
+
+export interface AppointmentRecord {
+  id: string;
+  customerName: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  serviceType: 'Repair Drop-off' | 'Collection' | 'PC Build Consultation' | 'Upgrade Assessment';
+  relatedReference?: string;
+  scheduledStart: string;
+  scheduledEnd?: string;
+  status: 'Scheduled' | 'Confirmed' | 'Completed' | 'Cancelled';
+  notes?: string;
+  googleCalendarEventId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DailyMonitorRunRecord {
+  runId: string;
+  melbourneDate: string; // YYYY-MM-DD in Australia/Melbourne
+  triggeredAt: string;
+  completedAt: string;
+  triggerSource: 'daily_melbourne_scheduler' | 'vercel_cron' | 'admin_manual';
+  status: 'completed' | 'completed_with_errors' | 'failed';
+  totalChecked: number;
+  succeededCount: number;
+  changedCount: number;
+  flaggedForReviewCount: number;
+  failedCount: number;
+  summary: string;
+}
+
+export interface PricingConfigurationState {
+  schedule: DailyMonitorScheduleConfig;
+  rules: PricingRuleConfig;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface SecurityAuditLog {
+  id: string;
+  timestamp: string;
+  actorEmail: string;
+  action: string;
+  target: string;
+  outcome: 'allowed' | 'denied' | 'error';
+  detail?: string;
+}
+
 export interface DatabaseSchema {
   reviews: Review[];
   repairRequests: RepairRequest[];
@@ -242,6 +395,14 @@ export interface DatabaseSchema {
   notificationSettings: NotificationSettings;
   cheaperPriceRequests: CheaperPriceRequest[];
   customerSuppliedMotherboards: CustomerSuppliedMotherboardRecord[];
+  gmailAuditLogs: GmailAuditLog[];
+  callLogs: CallLogRecord[];
+  smsLogs: SmsLogRecord[];
+  smsOptOuts: string[];
+  appointments: AppointmentRecord[];
+  dailyMonitorRuns: DailyMonitorRunRecord[];
+  pricingConfig: PricingConfigurationState;
+  securityLogs: SecurityAuditLog[];
 }
 
 export function buildOrderPartsFromComponents(
@@ -277,7 +438,6 @@ const initialData: DatabaseSchema = {
       id: 'rev-damiano-2026',
       name: 'Damiano',
       date: '27 August 2026',
-      rating: 5,
       text: 'QTR was able to diagnose the problem, recover lost data and do so when other companies engaged for the same service could not. His technical acumen and customer service were fantastic and very reassuring!',
       approved: true,
       serviceType: 'Computer Repairs & Data Recovery'
@@ -297,7 +457,20 @@ const initialData: DatabaseSchema = {
   assemblyPackages: DEFAULT_ASSEMBLY_PACKAGES,
   notificationSettings: createDefaultNotificationSettings(),
   cheaperPriceRequests: [],
-  customerSuppliedMotherboards: []
+  customerSuppliedMotherboards: [],
+  gmailAuditLogs: [],
+  callLogs: [],
+  smsLogs: [],
+  smsOptOuts: [],
+  appointments: [],
+  dailyMonitorRuns: [],
+  pricingConfig: {
+    schedule: { ...DEFAULT_MELBOURNE_SCHEDULE },
+    rules: { ...DEFAULT_PRICING_RULE_CONFIG },
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'system'
+  },
+  securityLogs: []
 };
 
 function migrateOrderRecord(order: any): PcOrder {
@@ -332,26 +505,40 @@ function migrateOrderRecord(order: any): PcOrder {
     stageHistory,
     partsList,
     orderTests,
-    notifications: Array.isArray(order.notifications) ? order.notifications : []
+    notifications: Array.isArray(order.notifications) ? order.notifications : [],
+    priceSnapshotLockedAt: order.priceSnapshotLockedAt || order.createdAt
   };
 }
 
 export function initDatabase(): DatabaseSchema {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
+  getWritableDataDir();
+  const readFile = getReadableDataPath('db.json');
+  const writeFile = getWritableDataPath('db.json');
 
-  if (!fs.existsSync(DB_FILE)) {
-    fs.writeFileSync(DB_FILE, JSON.stringify(initialData, null, 2), 'utf-8');
+  if (!fs.existsSync(readFile)) {
+    try {
+      fs.writeFileSync(writeFile, JSON.stringify(initialData, null, 2), 'utf-8');
+    } catch {
+      // Ignore write error in strictly ephemeral check
+    }
     return initialData;
   }
 
   try {
-    const raw = fs.readFileSync(DB_FILE, 'utf-8');
+    const raw = fs.readFileSync(readFile, 'utf-8');
     const parsed = JSON.parse(raw);
     const merged: DatabaseSchema = {
-      reviews: parsed.reviews || initialData.reviews,
-      repairRequests: parsed.repairRequests || initialData.repairRequests,
+      reviews: (parsed.reviews || initialData.reviews).map((r: any) => {
+        if (r?.id === 'rev-damiano-2026' && r?.rating === 5) {
+          const { rating: _ignored, ...rest } = r;
+          return rest;
+        }
+        return r;
+      }),
+      repairRequests: (parsed.repairRequests || initialData.repairRequests).map((r: any) => ({
+        ...r,
+        status: normalizeRepairStage(r.status)
+      })),
       upgradeRequests: parsed.upgradeRequests || initialData.upgradeRequests,
       customPcQuotes: parsed.customPcQuotes || [],
       contactMessages: parsed.contactMessages || [],
@@ -362,12 +549,22 @@ export function initDatabase(): DatabaseSchema {
         : DEFAULT_ASSEMBLY_PACKAGES,
       notificationSettings: parsed.notificationSettings || createDefaultNotificationSettings(),
       cheaperPriceRequests: parsed.cheaperPriceRequests || initialData.cheaperPriceRequests,
-      customerSuppliedMotherboards: parsed.customerSuppliedMotherboards || []
+      customerSuppliedMotherboards: parsed.customerSuppliedMotherboards || [],
+      gmailAuditLogs: Array.isArray(parsed.gmailAuditLogs) ? parsed.gmailAuditLogs : [],
+      callLogs: Array.isArray(parsed.callLogs) ? parsed.callLogs : [],
+      smsLogs: Array.isArray(parsed.smsLogs) ? parsed.smsLogs : [],
+      smsOptOuts: Array.isArray(parsed.smsOptOuts) ? parsed.smsOptOuts : [],
+      appointments: Array.isArray(parsed.appointments) ? parsed.appointments : [],
+      dailyMonitorRuns: Array.isArray(parsed.dailyMonitorRuns) ? parsed.dailyMonitorRuns : [],
+      pricingConfig: parsed.pricingConfig || initialData.pricingConfig,
+      securityLogs: Array.isArray(parsed.securityLogs) ? parsed.securityLogs : []
     };
     return merged;
   } catch (err) {
     console.error('Failed to parse db.json, recreating with initial data', err);
-    fs.writeFileSync(DB_FILE, JSON.stringify(initialData, null, 2), 'utf-8');
+    try {
+      fs.writeFileSync(writeFile, JSON.stringify(initialData, null, 2), 'utf-8');
+    } catch {}
     return initialData;
   }
 }
@@ -377,10 +574,25 @@ export function readDatabase(): DatabaseSchema {
 }
 
 export function writeDatabase(data: DatabaseSchema): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  const tempFile = `${DB_FILE}.tmp.${Date.now()}`;
+  getWritableDataDir();
+  const dbFile = getWritableDataPath('db.json');
+  const tempFile = `${dbFile}.tmp.${Date.now()}`;
   fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), 'utf-8');
-  fs.renameSync(tempFile, DB_FILE);
+  fs.renameSync(tempFile, dbFile);
+}
+
+export function appendSecurityLog(entry: Omit<SecurityAuditLog, 'id' | 'timestamp'>): void {
+  try {
+    const db = readDatabase();
+    db.securityLogs = db.securityLogs || [];
+    db.securityLogs.unshift({
+      id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ...entry
+    });
+    db.securityLogs = db.securityLogs.slice(0, 250);
+    writeDatabase(db);
+  } catch {
+    // Non-fatal audit log failure
+  }
 }
