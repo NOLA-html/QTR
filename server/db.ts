@@ -81,6 +81,7 @@ export interface RepairConfirmationEmailRecord {
 export interface RepairRequest {
   id: string;
   referenceNumber: string;
+  customerUid?: string | null;
   customerName: string;
   email: string;
   phone?: string;
@@ -105,6 +106,7 @@ export interface RepairRequest {
   updatedAt: string;
   technicianNotes?: string;
   privateAdminNotes?: string;
+  estimatedCompletion?: string | null;
   customerUpdates?: RepairPublicUpdate[];
   repairQuote?: RepairQuoteInfo | null;
   partsRequired?: RepairPartRequirement[];
@@ -179,6 +181,7 @@ export interface ShippingConfig {
 export interface PcOrder {
   id: string;
   referenceNumber: string;
+  customerUid?: string | null;
   customerName: string;
   email: string;
   phone: string;
@@ -373,6 +376,20 @@ export interface PricingConfigurationState {
   updatedBy: string;
 }
 
+export interface GeminiAutomationConfig {
+  selectedModel: string;
+  autoApplyVerifiedMatches: boolean;
+  lastTestedAt?: string | null;
+  lastTestOk?: boolean | null;
+  lastTestModel?: string | null;
+  lastTestMessage?: string | null;
+  lastTestLatencyMs?: number | null;
+  lastRunAt?: string | null;
+  lastRunSummary?: string | null;
+  updatedAt: string;
+  updatedBy: string;
+}
+
 export interface CustomerProfileRecord {
   email: string;
   displayName?: string;
@@ -430,6 +447,7 @@ export interface DatabaseSchema {
   securityLogs: SecurityAuditLog[];
   customerProfiles: Record<string, CustomerProfileRecord>;
   customerSavedBuilds: CustomerSavedBuildRecord[];
+  geminiAutomationConfig?: GeminiAutomationConfig;
 }
 
 export function buildOrderPartsFromComponents(
@@ -499,7 +517,20 @@ const initialData: DatabaseSchema = {
   },
   securityLogs: [],
   customerProfiles: {},
-  customerSavedBuilds: []
+  customerSavedBuilds: [],
+  geminiAutomationConfig: {
+    selectedModel: 'gemini-4-hydrogen',
+    autoApplyVerifiedMatches: true,
+    lastTestedAt: null,
+    lastTestOk: null,
+    lastTestModel: null,
+    lastTestMessage: null,
+    lastTestLatencyMs: null,
+    lastRunAt: null,
+    lastRunSummary: null,
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'system'
+  }
 };
 
 function migrateOrderRecord(order: any): PcOrder {
@@ -588,7 +619,11 @@ export function initDatabase(): DatabaseSchema {
       pricingConfig: parsed.pricingConfig || initialData.pricingConfig,
       securityLogs: Array.isArray(parsed.securityLogs) ? parsed.securityLogs : [],
       customerProfiles: parsed.customerProfiles && typeof parsed.customerProfiles === 'object' ? parsed.customerProfiles : {},
-      customerSavedBuilds: Array.isArray(parsed.customerSavedBuilds) ? parsed.customerSavedBuilds : []
+      customerSavedBuilds: Array.isArray(parsed.customerSavedBuilds) ? parsed.customerSavedBuilds : [],
+      geminiAutomationConfig:
+        parsed.geminiAutomationConfig && typeof parsed.geminiAutomationConfig === 'object'
+          ? parsed.geminiAutomationConfig
+          : initialData.geminiAutomationConfig
     };
     return merged;
   } catch (err) {

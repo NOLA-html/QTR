@@ -41,8 +41,21 @@ import { auth } from '../firebase.ts';
 import {
   ADMIN_EMAIL,
   signInAdminForFirestore,
-  signOutAdminFromFirestore
+  signOutAdminFromFirestore,
+  fetchAllOrdersFromFirestoreAdmin,
+  fetchAllRepairsFromFirestoreAdmin,
+  updateOrderInFirestoreAdmin,
+  updateRepairInFirestoreAdmin
 } from '../utils/firestoreSync.ts';
+import { mergeRecordsByReference } from '../utils/trackingLookup.ts';
+import {
+  ADMIN_ORDER_CATEGORY_FILTERS,
+  ADMIN_REPAIR_CATEGORY_FILTERS,
+  matchesOrderCategoryFilter,
+  matchesRepairCategoryFilter,
+  type AdminOrderCategoryFilter,
+  type AdminRepairCategoryFilter
+} from '../utils/orderRepairFilters.ts';
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
 import { GoogleSignInButton } from '../components/GoogleSignInButton.tsx';
@@ -63,6 +76,7 @@ import { AdminPartsProcurementTab } from '../components/AdminPartsProcurementTab
 import { AdminAssemblyPackagesTab } from '../components/AdminAssemblyPackagesTab.tsx';
 import { AdminRepairOperationsModal } from '../components/AdminRepairOperationsModal.tsx';
 import { AdminOperationsTabs, type AdminOpsSection } from '../components/AdminOperationsTabs.tsx';
+import { AdminGeminiAutomationSection } from '../components/AdminGeminiAutomationSection.tsx';
 import {
   ORDER_STAGES,
   REPAIR_STAGES,
@@ -80,7 +94,7 @@ export const AdminPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'customers' | 'procurement' | 'packages' | 'prebuilts' | 'gmail' | 'priceMatches' | 'customerMotherboards' | 'shipping' | 'reviews' | 'repairs' | 'upgrades' | 'pcQuotes' | 'messages' | 'catalog' | AdminOpsSection>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'customers' | 'procurement' | 'packages' | 'prebuilts' | 'gmail' | 'priceMatches' | 'customerMotherboards' | 'shipping' | 'reviews' | 'repairs' | 'upgrades' | 'pcQuotes' | 'messages' | 'catalog' | 'geminiAutomation' | AdminOpsSection>('overview');
   const [adminData, setAdminData] = useState<any | null>(null);
   const [metrics, setMetrics] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
@@ -127,12 +141,14 @@ export const AdminPage: React.FC = () => {
   const [reviewToDelete, setReviewToDelete] = useState<any | null>(null);
   const [deletingReview, setDeletingReview] = useState(false);
 
-  // Orders search & multi-filter
+  // Orders & repairs search & multi-filter
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStageFilter, setOrderStageFilter] = useState('all');
+  const [orderCategoryFilter, setOrderCategoryFilter] = useState<AdminOrderCategoryFilter>('All');
   const [orderPartStatusFilter, setOrderPartStatusFilter] = useState('all');
   const [repairSearch, setRepairSearch] = useState('');
   const [repairStageFilter, setRepairStageFilter] = useState('all');
+  const [repairCategoryFilter, setRepairCategoryFilter] = useState<AdminRepairCategoryFilter>('All');
   const [operationsOrderId, setOperationsOrderId] = useState<string | null>(null);
   const [operationsInitialTab, setOperationsInitialTab] = useState<'stage' | 'parts' | 'testing' | 'notifications'>('stage');
 
@@ -165,28 +181,130 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const [res, custRes, prebuiltsRes, gmailLogsRes] = await Promise.all([
+      const [res, custRes, prebuiltsRes, gmailLogsRes, fsOrders, fsRepairs] = await Promise.all([
         safeFetchJson<any>('/api/admin/data', { headers }),
         safeFetchJson<any>('/api/admin/customers', { headers }),
         safeFetchJson<any>('/api/admin/prebuilts', { headers }),
-        safeFetchJson<any>('/api/admin/gmail-logs', { headers })
+        safeFetchJson<any>('/api/admin/gmail-logs', { headers }),
+        fetchAllOrdersFromFirestoreAdmin().catch(() => []),
+        fetchAllRepairsFromFirestoreAdmin().catch(() => [])
       ]);
       if (!res.ok || !res.data?.success) {
         throw new Error(res.error || res.data?.error || 'Administrator authorization failed');
       }
-      setAdminData(res.data.data);
-      setMetrics(res.data.metrics);
-      if (res.data.data?.shippingConfig) {
+
+      const apiData = res.data.data || {};
+      const mergedOrders = mergeRecordsByReference(fsOrders, apiData.pcOrders || []);
+      const mergedRepairs = mergeRecordsByReference(fsRepairs, apiData.repairRequests || []);
+
+      setAdminData({
+        ...apiData,
+        pcOrders: mergedOrders,
+        repairRequests: mergedRepairs
+      });
+
+      const activeOrders = mergedOrders.filter(
+        (o: any) => o.status !== 'Completed or collected' && o.status !== 'Cancelled'
+      ).length;
+      const waitingForParts = mergedOrders.filter(
+        (o: any) =>
+          o.status === 'Order received' ||
+          o.status === 'Order confirmed' ||
+          o.status === 'Parts being sourced'
+      ).length;
+      const partsOrdered = mergedOrders.filter((o: any) => o.status === 'Waiting for parts').length;
+      const partsReceived = mergedOrders.filter((o: any) => o.status === 'All parts received').length;
+      const assembling = mergedOrders.filter(
+        (o: any) => o.status === 'Assembly started' || o.status === 'PC assembly completed'
+      ).length;
+      const testing = mergedOrders.filter(
+        (o: any) =>
+          o.status === 'Post-build testing' ||
+          o.status === 'Stress testing' ||
+          o.status === 'Gaming FPS testing' ||
+          o.status === 'Final quality check'
+      ).length;
+      const readyForDispatch = mergedOrders.filter(
+        (o: any) => o.status === 'Ready for collection or dispatch'
+      ).length;
+      const completedOrders = mergedOrders.filter(
+        (o: any) => o.status === 'Completed or collected'
+      ).length;
+
+      setMetrics({
+        ...(res.data.metrics || {}),
+        activeOrders,
+        waitingForParts,
+        partsOrdered,
+        partsReceived,
+        assembling,
+        testing,
+        readyForDispatch,
+        completedOrders,
+        totalOrders: mergedOrders.length,
+        totalRepairs: mergedRepairs.length
+      });
+
+      if (apiData?.shippingConfig) {
         setShippingForm({
-          normalPrice: res.data.data.shippingConfig.normalPrice,
-          normalTimeframe: res.data.data.shippingConfig.normalTimeframe,
-          expressPrice: res.data.data.shippingConfig.expressPrice,
-          expressTimeframe: res.data.data.shippingConfig.expressTimeframe
+          normalPrice: apiData.shippingConfig.normalPrice,
+          normalTimeframe: apiData.shippingConfig.normalTimeframe,
+          expressPrice: apiData.shippingConfig.expressPrice,
+          expressTimeframe: apiData.shippingConfig.expressTimeframe
         });
       }
-      if (custRes.ok && custRes.data?.success) {
-        setCustomers(custRes.data.customers || []);
+
+      const baseCustomers: any[] =
+        custRes.ok && custRes.data?.success ? [...(custRes.data.customers || [])] : [];
+      const customerMap = new Map<string, any>(
+        baseCustomers
+          .filter((c) => c?.email)
+          .map((c) => [String(c.email).trim().toLowerCase(), c])
+      );
+      for (const ord of mergedOrders) {
+        const em = String(ord?.email || '').trim().toLowerCase();
+        if (!em) continue;
+        if (!customerMap.has(em)) {
+          customerMap.set(em, {
+            id: `fs-cust-${em}`,
+            email: em,
+            name: ord.customerName || 'Customer',
+            phone: ord.phone || '',
+            source: 'Firestore Order',
+            references: [
+              {
+                referenceNumber: ord.referenceNumber,
+                type: 'pc_order',
+                summary: ord.pcName || 'PC Order',
+                status: ord.status || 'Order received'
+              }
+            ]
+          });
+        }
       }
+      for (const rep of mergedRepairs) {
+        const em = String(rep?.email || '').trim().toLowerCase();
+        if (!em) continue;
+        if (!customerMap.has(em)) {
+          customerMap.set(em, {
+            id: `fs-cust-${em}`,
+            email: em,
+            name: rep.customerName || 'Customer',
+            phone: rep.phone || '',
+            source: 'Firestore Repair',
+            references: [
+              {
+                referenceNumber: rep.referenceNumber,
+                type: 'repair',
+                summary: rep.manufacturerAndModel || rep.repairCategory || 'Repair Request',
+                status: rep.status || 'Received'
+              }
+            ]
+          });
+        }
+      }
+      setCustomers(Array.from(customerMap.values()));
+
       if (prebuiltsRes.ok && prebuiltsRes.data?.success) {
         setAdminPrebuilts(prebuiltsRes.data.products || []);
         setPrebuiltHistory(prebuiltsRes.data.history || []);
@@ -629,6 +747,19 @@ export const AdminPage: React.FC = () => {
       });
 
       if (ok && data?.success) {
+        if (selectedOrder) {
+          await updateOrderInFirestoreAdmin(selectedOrder, {
+            ...(data.order || {}),
+            status: newStatus,
+            technicianNotes: newNotes
+          });
+        } else if (selectedRequest?.repairCategory) {
+          await updateRepairInFirestoreAdmin(selectedRequest, {
+            ...(data.repair || {}),
+            status: newStatus,
+            technicianNotes: newNotes
+          });
+        }
         setSelectedRequest(null);
         setSelectedOrder(null);
         fetchAdminData();
@@ -1043,6 +1174,17 @@ export const AdminPage: React.FC = () => {
           <span>Centre Com Price Manager</span>
         </button>
         <button
+          onClick={() => setActiveTab('geminiAutomation')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+            activeTab === 'geminiAutomation'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+          <span>Gemini AI &amp; Price Automation</span>
+        </button>
+        <button
           onClick={() => setActiveTab('prebuilts')}
           className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
             activeTab === 'prebuilts'
@@ -1392,41 +1534,63 @@ export const AdminPage: React.FC = () => {
       {/* 0. PC ORDERS */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200">
-            <input
-              type="text"
-              value={orderSearch}
-              onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder="Search ref #, customer name, email, PC model, or supplier ref..."
-              className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
-            <div className="flex flex-wrap gap-2">
-              <select
-                value={orderStageFilter}
-                onChange={(e) => setOrderStageFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
-              >
-                <option value="all">Stage: All</option>
-                {ORDER_STAGES.map((st) => (
-                  <option key={st} value={st}>{st}</option>
-                ))}
-                <option value="Cancelled">Cancelled</option>
-              </select>
-              <select
-                value={orderPartStatusFilter}
-                onChange={(e) => setOrderPartStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
-              >
-                <option value="all">Parts Filter: All</option>
-                {PART_ITEM_STATUSES.map((ps) => (
-                  <option key={ps} value={ps}>Has part: {ps}</option>
-                ))}
-              </select>
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Order status filter categories">
+              {ADMIN_ORDER_CATEGORY_FILTERS.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setOrderCategoryFilter(cat);
+                    setOrderStageFilter('all');
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                    orderCategoryFilter === cat
+                      ? 'bg-slate-900 text-amber-400'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Search ref #, customer name, email, PC model, or supplier ref..."
+                className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={orderStageFilter}
+                  onChange={(e) => setOrderStageFilter(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                >
+                  <option value="all">Stage: All</option>
+                  {ORDER_STAGES.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+                <select
+                  value={orderPartStatusFilter}
+                  onChange={(e) => setOrderPartStatusFilter(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                >
+                  <option value="all">Parts Filter: All</option>
+                  {PART_ITEM_STATUSES.map((ps) => (
+                    <option key={ps} value={ps}>Has part: {ps}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
           {(() => {
             const orders = (adminData?.pcOrders || []).filter((ord: any) => {
+              if (!matchesOrderCategoryFilter(ord.status, orderCategoryFilter)) return false;
               if (orderStageFilter !== 'all' && ord.status !== orderStageFilter) return false;
               if (orderPartStatusFilter !== 'all') {
                 const hasPartStatus = (ord.partsList || []).some((p: any) => p.status === orderPartStatusFilter);
@@ -2231,30 +2395,51 @@ export const AdminPage: React.FC = () => {
       {/* 2. REPAIRS QUEUE */}
       {activeTab === 'repairs' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={repairSearch}
-                onChange={(e) => setRepairSearch(e.target.value)}
-                placeholder="Search reference #, customer name, email, or device..."
-                className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
-              />
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Repair status filter categories">
+              {ADMIN_REPAIR_CATEGORY_FILTERS.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setRepairCategoryFilter(cat);
+                    setRepairStageFilter('all');
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                    repairCategoryFilter === cat
+                      ? 'bg-slate-900 text-amber-400'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={repairStageFilter}
-                onChange={(e) => setRepairStageFilter(e.target.value)}
-                className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="all">All Stages ({adminData?.repairRequests?.length || 0})</option>
-                {REPAIR_STAGES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={repairSearch}
+                  onChange={(e) => setRepairSearch(e.target.value)}
+                  placeholder="Search reference #, customer name, email, or device..."
+                  className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={repairStageFilter}
+                  onChange={(e) => setRepairStageFilter(e.target.value)}
+                  className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 focus:border-amber-500 focus:outline-none"
+                >
+                  <option value="all">All Stages ({adminData?.repairRequests?.length || 0})</option>
+                  {REPAIR_STAGES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -2275,22 +2460,21 @@ export const AdminPage: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {(adminData?.repairRequests || [])
                   .filter((rep: any) => {
+                    const catOk = matchesRepairCategoryFilter(rep.status, repairCategoryFilter);
                     const stageOk = repairStageFilter === 'all' || normalizeRepairStage(rep.status) === repairStageFilter;
+                    if (!catOk || !stageOk) return false;
                     const q = repairSearch.trim().toLowerCase();
-                    if (!q) return stageOk;
-                    return (
-                      stageOk &&
-                      [
-                        rep.referenceNumber,
-                        rep.customerName,
-                        rep.email,
-                        rep.manufacturerAndModel,
-                        rep.deviceType,
-                        rep.repairCategory
-                      ]
-                        .filter(Boolean)
-                        .some((v) => String(v).toLowerCase().includes(q))
-                    );
+                    if (!q) return true;
+                    return [
+                      rep.referenceNumber,
+                      rep.customerName,
+                      rep.email,
+                      rep.manufacturerAndModel,
+                      rep.deviceType,
+                      rep.repairCategory
+                    ]
+                      .filter(Boolean)
+                      .some((v) => String(v).toLowerCase().includes(q));
                   })
                   .map((rep: any) => {
                     const emailStatus = rep.confirmationEmail?.status || 'pending_dispatch';
@@ -2483,7 +2667,12 @@ export const AdminPage: React.FC = () => {
 
       {/* 6. CENTRE COM PRICE MANAGER */}
       {activeTab === 'catalog' && (
-        <CentreComPriceManager />
+        <CentreComPriceManager onOpenGeminiAutomation={() => setActiveTab('geminiAutomation')} />
+      )}
+
+      {/* 6B. GEMINI AI & PRICE AUTOMATION SETTINGS */}
+      {activeTab === 'geminiAutomation' && (
+        <AdminGeminiAutomationSection onCatalogueUpdated={fetchAdminData} />
       )}
 
       {/* 7. PREBUILTS MONITOR (13 RESEARCHED & SIGNATURE SYSTEMS + +$250 MAX ASSEMBLY) */}

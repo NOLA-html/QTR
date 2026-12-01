@@ -1,23 +1,35 @@
-# Firestore Security Specification
+# QTR Firestore Security Specification
 
-## 1. Data Invariants
-1. Products can only have prices, locks, overrides, or underside photos updated by authenticated administrators or the secure backend service. Public users cannot alter prices or moderation status.
-2. Product URLs must strictly point to `https://www.centrecom.com.au/` when set.
-3. PriceHistory records are strictly immutable audit logs (`update` and `delete` denied even for admins) linked to an existing product.
-4. CheaperPriceRequest submissions from public users must start with `status == 'pending'`, valid non-negative AUD prices, bounded text lengths, and valid Australian competitor URLs. Amazon listings are rejected by business logic.
-5. Admin roles and permissions cannot be self-assigned; `/admins/{uid}` is writable only by the verified owner admin token (`n10a.yt@gmail.com`).
+## Phase 0 Security Invariants
+1. **Default Deny**: Global `match /{document=**}` strictly returns `false`. Every collection must explicitly opt in.
+2. **Email-Verified Admin Gate**: Admin privileges (`isVerifiedAdminToken()` / `isAdmin()`) require `request.auth != null`, `request.auth.token.email_verified == true`, and verified email `'n10a.yt@gmail.com'` (or explicit doc in `/admins/{uid}` created only by `'n10a.yt@gmail.com'`).
+3. **No Blanket Public Listing of Customer PII**: `/users`, `/repairs`, `/pcOrders`, `/cheaperPriceRequests`, `/admins`, `/priceHistory` NEVER allow unauthenticated `list`.
+4. **Customer Data Isolation**: Signed-in customers can `get` and `list` ONLY their own `/repairs` and `/pcOrders` where `resource.data.customerUid == request.auth.uid` OR (`request.auth.token.email_verified == true && resource.data.email == request.auth.token.email`).
+5. **Privacy-Preserving Guest Tracking (`/trackingLookup/{lookupHash}`)**:
+   - Document ID is `SHA-256(referenceNumber.toLowerCase() + ":" + email.toLowerCase())` (64 lowercase hex characters).
+   - `allow list: if false;` prevents collection scanning or enumeration.
+   - `allow get` requires knowing BOTH the exact reference number and exact customer email to derive `lookupHash`.
+   - `trackingLookup` contains zero private admin notes, zero supplier costs, and no phone number / street address.
+6. **Privilege Escalation Prevention**:
+   - `/users/{uid}` `hasOnly` explicitly forbids `role`, `isAdmin`, `admin`, `permissions`.
+   - Client `create` on `/repairs` forces `status == 'Received'`, `privateAdminNotes == ''`, `repairQuote == null`, and `customerUid == (isSignedIn() ? request.auth.uid : null)`.
+   - Client `create` on `/pcOrders` forces `status == 'Order received'`, `paymentStatus == 'Pending'`, and `customerUid == (isSignedIn() ? request.auth.uid : null)`.
+7. **Immutable Fields**:
+   - `referenceNumber`, `createdAt`, `id`, and `uid` (on `/users`) cannot be overwritten on `update`.
+   - `/priceHistory` remains strictly append-only (`allow update, delete: if false`).
+8. **No Placeholder / Unverified Product Publishing**:
+   - `/products/{productId}` blocks `published == true` unless `imageReviewStatus == 'verified' && isBoxPhoto == false && centreComUrlVerified == true`.
 
-## 2. The Dirty Dozen Threat Payloads
-1. **Unauthenticated Product Price Override**: Modifying `priceAUD` or `sellingPriceAUD` on a GPU to $0.01 without admin auth. -> `PERMISSION_DENIED`
-2. **Ghost Field Injection in Product**: Appending unallowed keys (`isFreePromotion: true`) to a product. -> `PERMISSION_DENIED`
-3. **Malicious Competitor URL in Product**: Changing `productUrl` to an untrusted domain. -> `PERMISSION_DENIED`
-4. **Forged Admin Claim**: Attempting to set `role: "admin"` in `/admins/{uid}` without verified owner token. -> `PERMISSION_DENIED`
-5. **Junk ID Poisoning**: Using a 10KB string for `productId`. -> `PERMISSION_DENIED`
-6. **Price History Deletion / Tampering**: Updating or deleting audit trail entries. -> `PERMISSION_DENIED`
-7. **Negative Price Injection**: Submitting a negative competitor price. -> `PERMISSION_DENIED`
-8. **Email Spoofing**: Attempting admin writes with unverified email token. -> `PERMISSION_DENIED`
-9. **Price Match Status Escalation**: Submitting a public request directly with `status: "approved"`. -> `PERMISSION_DENIED`
-10. **Overlength Notes**: Submitting a 500KB payload in `notes`. -> `PERMISSION_DENIED`
-11. **Orphaned Price History**: Writing history for a non-existent product ID. -> `PERMISSION_DENIED`
-12. **Blanket Collection Scraping**: Reading/listing PII collections (`pcOrders`, `cheaperPriceRequests`, `admins`) or modifying admin documents without permissions. -> `PERMISSION_DENIED`
-
+## Dirty Dozen Adversarial Audit Payloads (Tested)
+1. **Privilege Escalation on `/users/{uid}`**: Attempt `{ uid, email, role: 'admin' }` -> DENIED (`hasOnly` rejects `role`).
+2. **Unverified Admin Email Spoof**: Signed-in user with `email_verified: false` -> DENIED on `isVerifiedAdminToken()` and customer email fallback.
+3. **Cross-Tenant Repair Read**: Signed-in Customer B reads Customer A's `/repairs/QTR-REP-1001` -> DENIED.
+4. **Cross-Tenant Order Read**: Signed-in Customer B reads Customer A's `/pcOrders/ord-1001` -> DENIED.
+5. **Unauthenticated Collection Scan (`list`)**: Guest queries `collection(db, 'repairs')` or `collection(db, 'pcOrders')` -> DENIED.
+6. **Guest `trackingLookup` Enumeration (`list`)**: Guest or Customer queries `collection(db, 'trackingLookup')` -> DENIED (`allow list: if false`).
+7. **Malicious Repair Create with Admin Status / Quote**: Guest creates `/repairs/QTR-REP-9999` with `status: 'Completed'` or `privateAdminNotes: 'hack'` -> DENIED.
+8. **Client Overwriting Order Status / Payment**: Customer A updates `/pcOrders/{id}` to `paymentStatus: 'Paid'` -> DENIED (`allow update` is `isAdmin()` only).
+9. **UID Forgery on Create**: Customer B creates `/repairs/{id}` with `customerUid: 'customerA_uid'` -> DENIED (`customerUid == request.auth.uid`).
+10. **Immutable `createdAt` / `referenceNumber` Mutation**: Admin or user attempt to mutate `referenceNumber` on update -> DENIED.
+11. **Path Traversal / Invalid Doc ID**: Attempt doc ID `../admins/evil` or longer than 128 chars -> DENIED by `isValidId()`.
+12. **Publishing Box Photo / Unverified Product**: Admin write `{ published: true, isBoxPhoto: true }` to `/products/{id}` -> DENIED.

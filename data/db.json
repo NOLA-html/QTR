@@ -173,6 +173,20 @@
   "appointments": [],
   "dailyMonitorRuns": [
     {
+      "runId": "mon-1796165126820",
+      "melbourneDate": "2026-12-02",
+      "triggeredAt": "2026-12-01T22:45:12.706Z",
+      "completedAt": "2026-12-01T22:45:26.820Z",
+      "triggerSource": "daily_melbourne_scheduler",
+      "status": "failed",
+      "totalChecked": 15,
+      "succeededCount": 0,
+      "changedCount": 0,
+      "flaggedForReviewCount": 0,
+      "failedCount": 15,
+      "summary": "Checked 15 monitored Centre Com items (0 verified, 0 updated, 0 flagged for review, 15 failed)."
+    },
+    {
       "runId": "mon-1796078246292",
       "melbourneDate": "2026-12-01",
       "triggeredAt": "2026-11-30T22:37:10.625Z",
@@ -207,5 +221,30 @@
     "updatedAt": "2026-11-30T22:36:10.433Z",
     "updatedBy": "system"
   },
-  "securityLogs": []
+  "securityLogs": [
+    {
+      "id": "sec-1796168233919-zyrl",
+      "timestamp": "2026-12-01T23:37:13.919Z",
+      "actorEmail": "anonymous",
+      "action": "GET /api/admin/gemini-settings",
+      "target": "admin_api",
+      "outcome": "denied",
+      "detail": "Authentication required. Please sign in with an authorized Google administrator account."
+    }
+  ],
+  "customerProfiles": {},
+  "customerSavedBuilds": [],
+  "geminiAutomationConfig": {
+    "selectedModel": "gemini-4-hydrogen",
+    "autoApplyVerifiedMatches": true,
+    "lastTestedAt": null,
+    "lastTestOk": null,
+    "lastTestModel": null,
+    "lastTestMessage": null,
+    "lastTestLatencyMs": null,
+    "lastRunAt": null,
+    "lastRunSummary": null,
+    "updatedAt": "2026-12-01T23:36:54.767Z",
+    "updatedBy": "system"
+  }
 }

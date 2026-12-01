@@ -25,6 +25,7 @@ import {
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
 import { formatAud } from '../utils/pricing.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { updateOrderInFirestoreAdmin } from '../utils/firestoreSync.ts';
 
 interface AdminOrderOperationsModalProps {
   order: any | null;
@@ -134,6 +135,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
         })
       });
       if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to update stage');
+      await updateOrderInFirestoreAdmin(order, data.order || {});
       notifyToast(`Stage updated to "${stage}" (${paymentStatus})${data.triggeredNotification ? ' + customer notified.' : '.'}`);
       onOrderUpdated();
     } catch (err: any) {
@@ -154,6 +156,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
         body: JSON.stringify({ partsList })
       });
       if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to save parts');
+      await updateOrderInFirestoreAdmin(order, data.order || { partsList });
       notifyToast('Parts procurement & tracking saved.');
       onOrderUpdated();
     } catch (err: any) {
@@ -175,6 +178,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
         body: JSON.stringify({ orderTests: tests })
       });
       if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to save testing log');
+      await updateOrderInFirestoreAdmin(order, data.order || { orderTests: tests });
       notifyToast('Testing checklist & FPS benchmark results saved.');
       onOrderUpdated();
     } catch (err: any) {
@@ -202,6 +206,7 @@ export const AdminOrderOperationsModal: React.FC<AdminOrderOperationsModalProps>
         })
       });
       if (!ok || !data?.success) throw new Error(error || data?.error || 'Failed to log notification');
+      await updateOrderInFirestoreAdmin(order, data.order || {});
       notifyToast(`Customer notification "${data.notification.title}" logged.`);
       setAllowResend(false);
       onOrderUpdated();

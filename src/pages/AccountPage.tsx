@@ -25,6 +25,12 @@ import {
 import { auth } from '../firebase.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
 import { formatAud } from '../utils/pricing.ts';
+import {
+  fetchCustomerOrdersFromFirestore,
+  fetchCustomerRepairsFromFirestore,
+  upsertUserProfileToFirestore
+} from '../utils/firestoreSync.ts';
+import { mergeRecordsByReference } from '../utils/trackingLookup.ts';
 
 interface AccountPageProps {
   onNavigate: (page: string, params?: Record<string, string>) => void;
@@ -67,19 +73,53 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
     setDataError(null);
     try {
       const token = await user.getIdToken();
-      const { ok, data, error } = await safeFetchJson<any>('/api/customer/me', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!ok || !data?.success) {
+      const verifiedEmail = user.emailVerified ? user.email : null;
+      const [apiRes, fsOrders, fsRepairs] = await Promise.all([
+        safeFetchJson<any>('/api/customer/me', {
+          headers: { Authorization: `Bearer ${token}` }
+        }),
+        fetchCustomerOrdersFromFirestore(user.uid, verifiedEmail),
+        fetchCustomerRepairsFromFirestore(user.uid, verifiedEmail)
+      ]);
+
+      const { ok, data, error } = apiRes;
+      if ((!ok || !data?.success) && fsOrders.length === 0 && fsRepairs.length === 0) {
         throw new Error(error || data?.error || 'Could not load your QTR account records.');
       }
-      setAccountData(data.account);
-      const prof = data.account?.profile || {};
+
+      const baseAccount = data?.account || {
+        profile: {
+          email: user.email || '',
+          displayName: user.displayName || '',
+          phone: '',
+          suburb: '',
+          state: 'VIC',
+          postcode: ''
+        },
+        orders: [],
+        repairs: [],
+        upgrades: [],
+        quotes: [],
+        savedBuilds: [],
+        notifications: []
+      };
+
+      const mergedOrders = mergeRecordsByReference(fsOrders, baseAccount.orders || []);
+      const mergedRepairs = mergeRecordsByReference(fsRepairs, baseAccount.repairs || []);
+
+      setAccountData({
+        ...baseAccount,
+        orders: mergedOrders,
+        repairs: mergedRepairs
+      });
+      const prof = baseAccount.profile || {};
       setDisplayName(prof.displayName || user.displayName || '');
       setPhone(prof.phone || '');
       setSuburb(prof.suburb || '');
       setStateCode(prof.state || 'VIC');
       setPostcode(prof.postcode || '');
+
+      await upsertUserProfileToFirestore(user);
     } catch (err: any) {
       setDataError(err?.message || 'Failed to load account.');
     } finally {
@@ -138,6 +178,13 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
       if (!ok || !data?.success) {
         throw new Error(error || data?.error || 'Failed to save profile.');
       }
+      await upsertUserProfileToFirestore(firebaseUser, {
+        displayName,
+        phone,
+        suburb,
+        state: stateCode,
+        postcode
+      });
       setProfileNotice('Profile preferences saved.');
       await loadAccountData(firebaseUser);
     } catch (err: any) {

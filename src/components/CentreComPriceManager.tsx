@@ -33,8 +33,10 @@ import { safeFetchJson } from '../utils/safeFetch.ts';
 import {
   isFirebaseAdminSignedIn,
   syncProductToFirestore,
-  deleteProductFromFirestore
+  deleteProductFromFirestore,
+  syncAllProductsToFirestore
 } from '../utils/firestoreSync.ts';
+import { computeCatalogueCoverageSummary } from '../utils/catalogueImportLogic.ts';
 
 interface PendingReviewChange {
   newSupplierCost: number;
@@ -167,7 +169,13 @@ interface StatsData {
   flaggedCount?: number;
 }
 
-export const CentreComPriceManager: React.FC = () => {
+interface CentreComPriceManagerProps {
+  onOpenGeminiAutomation?: () => void;
+}
+
+export const CentreComPriceManager: React.FC<CentreComPriceManagerProps> = ({
+  onOpenGeminiAutomation
+}) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [duplicateIds, setDuplicateIds] = useState<Set<string>>(new Set());
   const [stats, setStats] = useState<StatsData | null>(null);
@@ -267,10 +275,17 @@ export const CentreComPriceManager: React.FC = () => {
     validRows: any[];
     invalidRows: any[];
     duplicates: any[];
+    metrics?: any;
   } | null>(null);
   const [importHistory, setImportHistory] = useState<any[]>([]);
+  const [coverageSummary, setCoverageSummary] = useState<{
+    completedCategories: string[];
+    remainingCategories: string[];
+  } | null>(null);
   const [loadingImportHistory, setLoadingImportHistory] = useState(false);
   const [rollingBackId, setRollingBackId] = useState<string | null>(null);
+  const [retryingBatchId, setRetryingBatchId] = useState<string | null>(null);
+  const [syncingFirestore, setSyncingFirestore] = useState(false);
 
   // Manual verify modal state
   const [verifyProduct, setVerifyProduct] = useState<ProductItem | null>(null);
@@ -572,6 +587,28 @@ export const CentreComPriceManager: React.FC = () => {
       }
     } catch (err: any) {
       setActionError(`Sync error: ${err.message}`);
+    }
+  };
+
+  // Push full Centre Com catalogue snapshot directly to Cloud Firestore /products
+  const handleSyncAllToFirestore = async () => {
+    if (!isFirebaseAdminSignedIn()) {
+      setActionError('Sign in with the authorised administrator Google account to sync products to Firestore.');
+      return;
+    }
+    setSyncingFirestore(true);
+    setActionError(null);
+    try {
+      const { syncedCount, skippedCount } = await syncAllProductsToFirestore(products);
+      showToast(
+        `Synced ${syncedCount} Centre Com product${syncedCount === 1 ? '' : 's'} to Cloud Firestore${
+          skippedCount > 0 ? ` (${skippedCount} skipped)` : ''
+        }.`
+      );
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed syncing catalogue to Cloud Firestore');
+    } finally {
+      setSyncingFirestore(false);
     }
   };
 
@@ -944,6 +981,7 @@ export const CentreComPriceManager: React.FC = () => {
       const { ok, data } = await safeFetchJson<any>('/api/admin/catalogue/import-history', { headers });
       if (ok && data?.success) {
         setImportHistory(data.history || []);
+        if (data.coverage) setCoverageSummary(data.coverage);
       }
     } catch (err: any) {
       setImportError(err.message || 'Failed to load import history');
@@ -978,8 +1016,10 @@ export const CentreComPriceManager: React.FC = () => {
         totalRows: data.totalRows || 0,
         validRows: data.validRows || [],
         invalidRows: data.invalidRows || [],
-        duplicates: data.duplicates || []
+        duplicates: data.duplicates || [],
+        metrics: data.metrics || null
       });
+      if (data.coverage) setCoverageSummary(data.coverage);
     } catch (err: any) {
       setImportError(err.message || 'Could not parse import payload');
     } finally {
@@ -1005,6 +1045,7 @@ export const CentreComPriceManager: React.FC = () => {
         throw new Error(error || data?.error || 'Failed to commit catalogue import');
       }
       showToast(data.batch?.summary || 'Catalogue import committed.');
+      if (data.coverage) setCoverageSummary(data.coverage);
       setImportRawText('');
       setImportPreviewResult(null);
       await fetchProductsAndStats();
@@ -1014,6 +1055,35 @@ export const CentreComPriceManager: React.FC = () => {
       setImportError(err.message || 'Import commit failed');
     } finally {
       setImportCommitting(false);
+    }
+  };
+
+  const handleRetryImportBatch = async (batchId: string) => {
+    setImportError(null);
+    setRetryingBatchId(batchId);
+    try {
+      const headers = await getAdminAuthHeaders(true);
+      const { ok, data, error } = await safeFetchJson<any>(
+        `/api/admin/catalogue/import-retry/${encodeURIComponent(batchId)}`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({})
+        }
+      );
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Retry failed batch failed');
+      }
+      showToast(
+        data.message ||
+          `Retried batch ${batchId}: ${data.retriedCount || 0} applied, ${data.remainingFailures || 0} remaining.`
+      );
+      await fetchProductsAndStats();
+      await loadImportHistory();
+    } catch (err: any) {
+      setImportError(err.message || 'Retry failed');
+    } finally {
+      setRetryingBatchId(null);
     }
   };
 
@@ -1168,6 +1238,16 @@ export const CentreComPriceManager: React.FC = () => {
 
           <button
             type="button"
+            onClick={handleSyncAllToFirestore}
+            disabled={syncingFirestore}
+            className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50"
+          >
+            <Upload className={`w-3.5 h-3.5 ${syncingFirestore ? 'animate-bounce' : 'text-emerald-600'}`} />
+            <span>{syncingFirestore ? 'Syncing Firestore...' : 'Bulk Sync to Firestore'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleRepairCatalogue}
             disabled={repairingCatalogue}
             className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 border border-amber-500/30 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50"
@@ -1196,6 +1276,17 @@ export const CentreComPriceManager: React.FC = () => {
             <Tag className={`w-3.5 h-3.5 ${checkingAiPrice ? 'animate-spin' : ''}`} />
             <span>{checkingAiPrice ? 'Checking Prices...' : 'AI Price Checker'}</span>
           </button>
+
+          {onOpenGeminiAutomation && (
+            <button
+              type="button"
+              onClick={onOpenGeminiAutomation}
+              className="px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs flex items-center gap-1.5 transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+              <span>Gemini AI &amp; Key Settings</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -2891,27 +2982,70 @@ export const CentreComPriceManager: React.FC = () => {
                   </div>
 
                   {importPreviewResult && (
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-                      <div className="grid grid-cols-3 gap-2 text-center font-bold">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-bold">
                         <div className="rounded-xl bg-emerald-100 text-emerald-800 p-2">
                           Valid: {importPreviewResult.validRows.length}
+                        </div>
+                        <div className="rounded-xl bg-sky-100 text-sky-800 p-2">
+                          Verified Images: {importPreviewResult.metrics?.verifiedCount ?? 0}
                         </div>
                         <div className="rounded-xl bg-amber-100 text-amber-800 p-2">
                           Duplicates: {importPreviewResult.duplicates.length}
                         </div>
                         <div className="rounded-xl bg-rose-100 text-rose-800 p-2">
-                          Invalid: {importPreviewResult.invalidRows.length}
+                          Failed: {importPreviewResult.invalidRows.length}
                         </div>
                       </div>
+                      {importPreviewResult.metrics && (
+                        <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 px-1">
+                          <span>Found: <strong>{importPreviewResult.metrics.foundCount}</strong></span>
+                          <span>Awaiting Image Review: <strong>{importPreviewResult.metrics.unverifiedImagesCount}</strong></span>
+                          <span>Missing Specs: <strong>{importPreviewResult.metrics.missingSpecsCount}</strong></span>
+                          <span>Unavailable: <strong>{importPreviewResult.metrics.unavailableCount}</strong></span>
+                        </div>
+                      )}
                       {importPreviewResult.validRows.slice(0, 6).map((r) => (
-                        <div key={r.productId} className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 border border-slate-200">
+                        <div key={r.productId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 border border-slate-200">
                           <span className="font-mono font-bold text-slate-900">{r.productId}</span>
                           <span className="text-slate-600">{r.manufacturer} {r.model}</span>
-                          <span className="font-bold text-emerald-700">{r.operation} · {formatAud(r.priceAUD)}</span>
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={r.productUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-amber-600 hover:underline font-semibold inline-flex items-center gap-0.5"
+                            >
+                              <span>Centre Com</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                            <span className="font-bold text-emerald-700">{r.operation} · {formatAud(r.priceAUD)}</span>
+                          </div>
                         </div>
                       ))}
                     </div>
                   )}
+
+                  {(() => {
+                    const cov = coverageSummary || computeCatalogueCoverageSummary(products);
+                    return (
+                      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2">
+                        <div className="font-bold text-slate-800">
+                          Centre Com Category Coverage ({cov.completedCategories.length} active / {cov.remainingCategories.length} remaining)
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          <strong>Published categories:</strong>{' '}
+                          {cov.completedCategories.length > 0 ? cov.completedCategories.join(', ') : 'None yet'}
+                        </div>
+                        {cov.remainingCategories.length > 0 && (
+                          <div className="text-[11px] text-amber-800">
+                            <strong>Remaining categories needing verified listings:</strong>{' '}
+                            {cov.remainingCategories.join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </>
               ) : (
                 <div className="space-y-2">
@@ -2922,28 +3056,52 @@ export const CentreComPriceManager: React.FC = () => {
                   ) : (
                     importHistory.map((batch) => (
                       <div key={batch.batchId} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-                        <div>
+                        <div className="space-y-1">
                           <div className="font-mono font-bold text-slate-900">{batch.batchId}</div>
-                          <div className="text-slate-700 font-semibold mt-0.5">{batch.summary}</div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">
+                          <div className="text-slate-700 font-semibold">{batch.summary}</div>
+                          <div className="flex flex-wrap gap-2 text-[10px] text-slate-600 font-mono">
+                            {batch.foundCount !== undefined && <span>Found: {batch.foundCount}</span>}
+                            {batch.verifiedCount !== undefined && <span>Verified: {batch.verifiedCount}</span>}
+                            {batch.createdCount !== undefined && <span>Created: {batch.createdCount}</span>}
+                            {batch.updatedCount !== undefined && <span>Updated: {batch.updatedCount}</span>}
+                            {batch.duplicatesSkippedCount !== undefined && <span>Dup: {batch.duplicatesSkippedCount}</span>}
+                            {batch.missingSpecsCount !== undefined && <span>NoSpecs: {batch.missingSpecsCount}</span>}
+                            {batch.failureCount !== undefined && batch.failureCount > 0 && (
+                              <span className="text-rose-700 font-bold">Failed: {batch.failureCount}</span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500">
                             {new Date(batch.importedAt).toLocaleString('en-AU')} · {batch.importedBy}
                           </div>
                         </div>
-                        {batch.rolledBackAt ? (
-                          <span className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-600 font-bold text-[10px]">
-                            Rolled Back
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={rollingBackId === batch.batchId}
-                            onClick={() => handleRollbackImport(batch.batchId)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>{rollingBackId === batch.batchId ? 'Restoring...' : 'Rollback'}</span>
-                          </button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {Number(batch.failureCount || 0) > 0 && !batch.rolledBackAt && (
+                            <button
+                              type="button"
+                              disabled={retryingBatchId === batch.batchId}
+                              onClick={() => handleRetryImportBatch(batch.batchId)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold flex items-center gap-1"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${retryingBatchId === batch.batchId ? 'animate-spin' : ''}`} />
+                              <span>{retryingBatchId === batch.batchId ? 'Retrying...' : 'Retry Failed Batch'}</span>
+                            </button>
+                          )}
+                          {batch.rolledBackAt ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-600 font-bold text-[10px]">
+                              Rolled Back
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={rollingBackId === batch.batchId}
+                              onClick={() => handleRollbackImport(batch.batchId)}
+                              className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>{rollingBackId === batch.batchId ? 'Restoring...' : 'Rollback'}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))
                   )}

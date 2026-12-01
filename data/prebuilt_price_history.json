@@ -1,5 +1,178 @@
 [
   {
+    "runId": "pbmon-1796165052720",
+    "checkedAt": "2026-12-01T22:44:12.720Z",
+    "triggerSource": "startup",
+    "totalPrebuilts": 13,
+    "liveVerifiedCount": 3,
+    "needsReviewCount": 5,
+    "unavailableCount": 0,
+    "alertsCount": 5,
+    "alerts": [
+      {
+        "id": "pba-status-1796165052720-budget-esports-12400f",
+        "prebuiltId": "budget-esports-12400f",
+        "prebuiltName": "QTR Strike 12400F",
+        "severity": "warning",
+        "message": "QTR Strike 12400F flagged \"Needs manual review\" — 1 compatible swap suggestion(s) prepared.",
+        "previousTotalAUD": 2091,
+        "currentTotalAUD": 2091,
+        "deltaAUD": 0,
+        "detectedAt": "2026-12-01T22:44:12.720Z"
+      },
+      {
+        "id": "pba-status-1796165052720-specialist-home-office",
+        "prebuiltId": "specialist-home-office",
+        "prebuiltName": "QTR Studio Lite Office",
+        "severity": "warning",
+        "message": "QTR Studio Lite Office flagged \"Needs manual review\" — 1 compatible swap suggestion(s) prepared.",
+        "previousTotalAUD": 2381,
+        "currentTotalAUD": 2381,
+        "deltaAUD": 0,
+        "detectedAt": "2026-12-01T22:44:12.720Z"
+      },
+      {
+        "id": "pba-status-1796165052720-midrange-am5-gamer",
+        "prebuiltId": "midrange-am5-gamer",
+        "prebuiltName": "QTR Apex AM5 5060",
+        "severity": "warning",
+        "message": "QTR Apex AM5 5060 flagged \"Needs manual review\" — 1 compatible swap suggestion(s) prepared.",
+        "previousTotalAUD": 2776,
+        "currentTotalAUD": 2776,
+        "deltaAUD": 0,
+        "detectedAt": "2026-12-01T22:44:12.720Z"
+      },
+      {
+        "id": "pba-status-1796165052720-specialist-dev-workstation",
+        "prebuiltId": "specialist-dev-workstation",
+        "prebuiltName": "QTR Forge Dev 64",
+        "severity": "warning",
+        "message": "QTR Forge Dev 64 flagged \"Needs manual review\" — 1 compatible swap suggestion(s) prepared.",
+        "previousTotalAUD": 5257,
+        "currentTotalAUD": 5257,
+        "deltaAUD": 0,
+        "detectedAt": "2026-12-01T22:44:12.720Z"
+      },
+      {
+        "id": "pba-status-1796165052720-high-perf-9070xt",
+        "prebuiltId": "high-perf-9070xt",
+        "prebuiltName": "QTR Titan 7800X3D Ice",
+        "severity": "warning",
+        "message": "QTR Titan 7800X3D Ice flagged \"Needs manual review\" — 1 compatible swap suggestion(s) prepared.",
+        "previousTotalAUD": 4603,
+        "currentTotalAUD": 4603,
+        "deltaAUD": 0,
+        "detectedAt": "2026-12-01T22:44:12.720Z"
+      }
+    ],
+    "builds": [
+      {
+        "prebuiltId": "project-eclipse",
+        "name": "Project Eclipse",
+        "basePrice": 1428,
+        "assembledMaxPrice": 1678,
+        "pricingStatus": "Recently verified",
+        "swapCount": 0
+      },
+      {
+        "prebuiltId": "nitroforge-x3060",
+        "name": "NitroForge X3060",
+        "basePrice": 2015,
+        "assembledMaxPrice": 2265,
+        "pricingStatus": "Recently verified",
+        "swapCount": 0
+      },
+      {
+        "prebuiltId": "overdrive",
+        "name": "Overdrive",
+        "basePrice": 3743,
+        "assembledMaxPrice": 3993,
+        "pricingStatus": "Recently verified",
+        "swapCount": 0
+      },
+      {
+        "prebuiltId": "value-entry-ryzen",
+        "name": "QTR Essential 5600",
+        "basePrice": 1527,
+        "assembledMaxPrice": 1777,
+        "pricingStatus": "Last known",
+        "swapCount": 0
+      },
+      {
+        "prebuiltId": "budget-esports-12400f",
+        "name": "QTR Strike 12400F",
+        "basePrice": 2091,
+        "assembledMaxPrice": 2341,
+        "pricingStatus": "Needs manual review",
+        "swapCount": 1
+      },
+      {
+        "prebuiltId": "specialist-home-office",
+        "name": "QTR Studio Lite Office",
+        "basePrice": 2381,
+        "assembledMaxPrice": 2631,
+        "pricingStatus": "Needs manual review",
+        "swapCount": 1
+      },
+      {
+        "prebuiltId": "midrange-am5-gamer",
+        "name": "QTR Apex AM5 5060",
+        "basePrice": 2776,
+        "assembledMaxPrice": 3026,
+        "pricingStatus": "Needs manual review",
+        "swapCount": 1
+      },
+      {
+        "prebuiltId": "midrange-intel-14400f",
+        "name": "QTR Horizon 14400F",
+        "basePrice": 2997,
+        "assembledMaxPrice": 3247,
+        "pricingStatus": "Last known",
+        "swapCount": 0
+      },
+      {
+        "prebuiltId": "specialist-streamer-pro",
+        "name": "QTR Broadcast 5070",
+        "basePrice": 3917,
+        "assembledMaxPrice": 4167,
+        "pricingStatus": "Last known",
+        "swapCount": 0
+      },
+      {
+        "prebuiltId": "specialist-dev-workstation",
+        "name": "QTR Forge Dev 64",
+        "basePrice": 5257,
+        "assembledMaxPrice": 5507,
+        "pricingStatus": "Needs manual review",
+        "swapCount": 1
+      },
+      {
+        "prebuiltId": "specialist-video-editing",
+        "name": "QTR Premiere Edit 5080",
+        "basePrice": 6773,
+        "assembledMaxPrice": 7023,
+        "pricingStatus": "Last known",
+        "swapCount": 0
+      },
+      {
+        "prebuiltId": "high-perf-9070xt",
+        "name": "QTR Titan 7800X3D Ice",
+        "basePrice": 4603,
+        "assembledMaxPrice": 4853,
+        "pricingStatus": "Needs manual review",
+        "swapCount": 1
+      },
+      {
+        "prebuiltId": "high-perf-intel-creator",
+        "name": "QTR Sovereign i9 5080",
+        "basePrice": 7593,
+        "assembledMaxPrice": 7843,
+        "pricingStatus": "Last known",
+        "swapCount": 0
+      }
+    ]
+  },
+  {
     "runId": "pbmon-1795996901897",
     "checkedAt": "2026-11-30T00:01:41.897Z",
     "triggerSource": "startup",

@@ -66,6 +66,7 @@ import {
   resolveAssemblyPackage
 } from '../utils/pricing.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { fetchProductsFromFirestore } from '../utils/firestoreSync.ts';
 import { useCart } from '../context/CartContext.tsx';
 import {
   computeBuildCostBreakdown,
@@ -304,19 +305,64 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     checkedAt: string | null;
   }>({ loading: false, aiGuidance: null, error: null, checkedAt: null });
 
-  // Load strictly published, photo-verified Centre Com products
+  // Load strictly published, photo-verified Centre Com products from API + Firestore
   useEffect(() => {
     let isMounted = true;
-    safeFetchJson('/api/catalogue/published')
-      .then(({ ok, data }) => {
-        if (ok && data?.success && isMounted) {
-          const map: Record<string, any> = {};
-          (data.products || []).forEach((p: any) => {
-            const key = p.productId || p.id;
-            if (key) map[key] = p;
-          });
-          setPublishedServerProducts(map);
+    Promise.all([
+      safeFetchJson<any>('/api/catalogue/published').catch(() => ({ ok: false, data: null })),
+      fetchProductsFromFirestore(true).catch(() => [])
+    ])
+      .then(([res, fsProducts]) => {
+        if (!isMounted) return;
+        const map: Record<string, any> = {};
+        for (const p of fsProducts || []) {
+          const key = p.productId || p.id;
+          if (!key) continue;
+          if (!p.published || p.isBoxPhoto || p.imageReviewStatus !== 'verified') continue;
+          if (!isVerifiedNonPlaceholderImage(p.imageUrl)) continue;
+          const rawCat = String(p.category || 'accessories').toLowerCase();
+          const normCat =
+            rawCat === 'fan'
+              ? 'fans'
+              : rawCat === 'networking' || rawCat === 'cables_accessories'
+              ? 'accessories'
+              : rawCat;
+          map[key] = {
+            productId: key,
+            id: key,
+            name: p.model || p.name || key,
+            brand: p.brand || p.manufacturer || 'Centre Com',
+            category: normCat,
+            price: Number(p.sellingPriceAUD ?? p.priceAUD ?? 0),
+            image: p.imageUrl,
+            undersideImageUrl: p.undersideImageUrl || null,
+            published: true,
+            imageReviewStatus: 'verified',
+            imageSource: p.imageSource || 'centrecom',
+            isBoxPhoto: false,
+            stockStatus: p.stockStatus || 'in_stock',
+            socket: p.socket,
+            ramType: p.ramType,
+            formFactor: p.formFactor,
+            wattage: p.wattage,
+            specs: p.specifications || {}
+          };
         }
+        if (res.ok && res.data?.success) {
+          (res.data.products || []).forEach((p: any) => {
+            const key = p.productId || p.id;
+            if (!key) return;
+            const rawCat = String(p.category || 'accessories').toLowerCase();
+            const normCat =
+              rawCat === 'fan'
+                ? 'fans'
+                : rawCat === 'networking' || rawCat === 'cables_accessories'
+                ? 'accessories'
+                : rawCat;
+            map[key] = { ...map[key], ...p, category: normCat };
+          });
+        }
+        setPublishedServerProducts(map);
       })
       .catch(() => {});
     return () => {

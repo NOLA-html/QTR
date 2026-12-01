@@ -16,11 +16,22 @@ import {
   Calendar,
   Paperclip,
   MessageSquare,
-  DollarSign
+  DollarSign,
+  UserCheck,
+  LogIn
 } from 'lucide-react';
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, type User as FirebaseUser } from 'firebase/auth';
 import { ORDER_STAGES, REPAIR_STAGES, normalizeRepairStage } from '../../server/orderLogic.ts';
 import { formatAud } from '../utils/pricing.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { auth } from '../firebase.ts';
+import {
+  fetchCustomerOrdersFromFirestore,
+  fetchCustomerRepairsFromFirestore,
+  fetchGuestTrackingFromFirestore,
+  updateCustomerRepairQuoteInFirestore
+} from '../utils/firestoreSync.ts';
+import { mergeRecordsByReference } from '../utils/trackingLookup.ts';
 
 interface TrackPageProps {
   initialCode?: string;
@@ -41,6 +52,57 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
   const [quoteSubmitting, setQuoteSubmitting] = useState(false);
   const [quoteFeedback, setQuoteFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(auth.currentUser);
+  const [savedRepairs, setSavedRepairs] = useState<any[]>([]);
+  const [savedOrders, setSavedOrders] = useState<any[]>([]);
+  const [loadingSaved, setLoadingSaved] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const loadSignedInCustomerRecords = async (user: FirebaseUser) => {
+    setLoadingSaved(true);
+    try {
+      const verifiedEmail = user.emailVerified ? user.email : null;
+      const [fsRepairs, fsOrders] = await Promise.all([
+        fetchCustomerRepairsFromFirestore(user.uid, verifiedEmail),
+        fetchCustomerOrdersFromFirestore(user.uid, verifiedEmail)
+      ]);
+      setSavedRepairs(fsRepairs);
+      setSavedOrders(fsOrders);
+    } finally {
+      setLoadingSaved(false);
+    }
+  };
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setFirebaseUser(u);
+      if (u) {
+        if (!customerEmail && u.email) {
+          setCustomerEmail(u.email);
+        }
+        loadSignedInCustomerRecords(u);
+      } else {
+        setSavedRepairs([]);
+        setSavedOrders([]);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const handleGoogleSignInForTrack = async () => {
+    setSigningIn(true);
+    setError(null);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await signInWithPopup(auth, provider);
+    } catch (err: any) {
+      setError(err?.message || 'Google sign-in was cancelled or unavailable.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const performLookup = async (code: string, emailOverride?: string) => {
     const q = code.trim();
     const em = (emailOverride !== undefined ? emailOverride : customerEmail).trim().toLowerCase();
@@ -52,24 +114,59 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
     setQuoteFeedback(null);
 
     try {
-      const { ok, data, error: fetchErr } = await safeFetchJson('/api/track', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          referenceNumber: q,
-          email: em || undefined
-        })
-      });
-      if (!ok || !data?.success) {
-        if (data?.requiresEmailVerification) {
-          setRequiresEmail(true);
+      const [apiRes, fsGuestRecord] = await Promise.all([
+        safeFetchJson('/api/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            referenceNumber: q,
+            email: em || undefined
+          })
+        }),
+        em ? fetchGuestTrackingFromFirestore(q, em) : Promise.resolve(null)
+      ]);
+
+      // Also check signed-in customer's own Firestore records by reference
+      const signedInRepair = savedRepairs.find(
+        (r) => String(r.referenceNumber || '').toLowerCase() === q.toLowerCase()
+      );
+      const signedInOrder = savedOrders.find(
+        (o) => String(o.referenceNumber || '').toLowerCase() === q.toLowerCase()
+      );
+      const fsOwnedMatch = signedInOrder
+        ? { ...signedInOrder, recordType: 'pc_order', accessMode: 'email' }
+        : signedInRepair
+        ? { ...signedInRepair, recordType: 'repair', accessMode: 'email' }
+        : null;
+
+      const fsBest = fsOwnedMatch || fsGuestRecord;
+      const { ok, data, error: fetchErr } = apiRes;
+
+      if (ok && data?.success && data?.record) {
+        let mergedRecord = data.record;
+        if (fsBest) {
+          const mergedArr = mergeRecordsByReference([fsBest], [data.record]);
+          if (mergedArr[0]) mergedRecord = mergedArr[0];
         }
-        throw new Error(fetchErr || data?.error || 'No record found with that reference code.');
+        setRequiresEmail(false);
+        setRecordData(mergedRecord);
+        setRecordType(data.type || (fsBest?.recordType === 'pc_order' ? 'pc_order' : 'repair'));
+        setAccessMode(fsBest ? 'email' : data.accessMode || 'reference_only');
+        return;
       }
-      setRequiresEmail(false);
-      setRecordData(data.record);
-      setRecordType(data.type);
-      setAccessMode(data.accessMode || 'reference_only');
+
+      if (fsBest) {
+        setRequiresEmail(false);
+        setRecordData(fsBest);
+        setRecordType(fsBest.recordType === 'pc_order' ? 'pc_order' : 'repair');
+        setAccessMode('email');
+        return;
+      }
+
+      if (data?.requiresEmailVerification) {
+        setRequiresEmail(true);
+      }
+      throw new Error(fetchErr || data?.error || 'No record found with that reference code.');
     } catch (err: any) {
       setError(err.message || 'Service tracking lookup failed.');
     } finally {
@@ -104,6 +201,9 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
       if (!ok || !data?.success || !data?.repair) {
         throw new Error(fetchErr || data?.error || 'Could not record your quote decision.');
       }
+      if (firebaseUser) {
+        await updateCustomerRepairQuoteInFirestore(recordData, data.repair.repairQuote);
+      }
       setRecordData(data.repair);
       setAccessMode('email');
       setQuoteNote('');
@@ -125,9 +225,13 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
     try {
       const params = new URLSearchParams(window.location.search);
       const refParam = (params.get('ref') || params.get('code') || initialCode || '').trim();
+      const emailParam = (params.get('email') || '').trim();
+      if (emailParam) {
+        setCustomerEmail(emailParam);
+      }
       if (refParam) {
         setLookupQuery(refParam);
-        performLookup(refParam);
+        performLookup(refParam, emailParam || undefined);
       }
     } catch {
       if (initialCode) {
@@ -256,7 +360,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
             <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-brand-blue" />
-              Repairs can be tracked directly with your reference number (no token needed). Personal details stay hidden unless verified with your customer email.
+              Enter your Reference Number and Email to restore full tracking details permanently across tabs/devices, or sign in with Google below. Personal details remain hidden on bare reference lookups.
             </p>
 
             {error && (
@@ -267,12 +371,98 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
             )}
           </form>
 
+          {/* Option A: Saved Account Repairs & Orders Panel */}
+          <div className="mt-4 rounded-md border border-slate-200 bg-white p-4 sm:p-5">
+            {firebaseUser ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[13px] font-bold text-navy">
+                    <UserCheck className="w-4 h-4 text-emerald-600" />
+                    <span>Your Saved Repairs &amp; Orders ({firebaseUser.email})</span>
+                  </div>
+                  {loadingSaved && <Loader2 className="w-4 h-4 animate-spin text-brand-blue" />}
+                </div>
+                {savedRepairs.length === 0 && savedOrders.length === 0 && !loadingSaved ? (
+                  <p className="text-[12px] text-slate-500">
+                    No cloud-saved repairs or PC orders linked to {firebaseUser.email} yet.
+                  </p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {savedRepairs.map((r) => (
+                      <button
+                        key={r.referenceNumber}
+                        type="button"
+                        onClick={() => {
+                          setLookupQuery(r.referenceNumber);
+                          setRecordData(r);
+                          setRecordType('repair');
+                          setAccessMode('email');
+                          setError(null);
+                        }}
+                        className="text-left rounded-md border border-slate-200 bg-slate-50 hover:border-brand-blue hover:bg-sky-50/40 px-3.5 py-2.5 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[12px] font-bold text-navy">{r.referenceNumber}</span>
+                          <span className="rounded bg-sky-100 px-2 py-0.5 text-[10.5px] font-semibold text-brand-blue">
+                            {normalizeRepairStage(r.status)}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[12px] font-medium text-slate-700 truncate">
+                          {r.deviceType} · {r.manufacturerAndModel || r.repairCategory}
+                        </div>
+                      </button>
+                    ))}
+                    {savedOrders.map((o) => (
+                      <button
+                        key={o.referenceNumber}
+                        type="button"
+                        onClick={() => {
+                          setLookupQuery(o.referenceNumber);
+                          setRecordData(o);
+                          setRecordType('pc_order');
+                          setAccessMode('email');
+                          setError(null);
+                        }}
+                        className="text-left rounded-md border border-slate-200 bg-slate-50 hover:border-brand-blue hover:bg-sky-50/40 px-3.5 py-2.5 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[12px] font-bold text-navy">{o.referenceNumber}</span>
+                          <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800">
+                            {o.status}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[12px] font-medium text-slate-700 truncate">
+                          {o.pcName}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-[12.5px] text-slate-600">
+                  <strong className="text-navy">Closed your browser tab?</strong> Sign in with Google to automatically load all your saved repairs and PC orders, or enter Reference + Email above.
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignInForTrack}
+                  disabled={signingIn}
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-3.5 text-[12px] font-semibold text-navy hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {signingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogIn className="w-3.5 h-3.5 text-brand-blue" />}
+                  <span>Sign in with Google</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Empty state vs Found record */}
           {!recordData ? (
             <div className="mt-6">
               <div className="rounded-md border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
                 <p className="text-[13px] text-slate-600">
-                  Enter a reference above to see where your repair or PC build is up to.
+                  Enter a reference above (or sign in with Google) to see where your repair or PC build is up to.
                 </p>
                 <a
                   href="/repairs#request"
@@ -647,6 +837,12 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                         year: 'numeric'
                       })}
                     </span>
+                    {recordData.estimatedCompletion && (
+                      <span className="inline-flex items-center gap-1 font-semibold text-navy">
+                        <Calendar className="w-3.5 h-3.5 text-brand-blue" />
+                        Estimated completion: {recordData.estimatedCompletion}
+                      </span>
+                    )}
                     {recordData.attachmentFileName && (
                       <span className="inline-flex items-center gap-1 text-slate-600">
                         <Paperclip className="w-3.5 h-3.5 text-brand-blue" />
@@ -654,6 +850,11 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                       </span>
                     )}
                   </p>
+                  {accessMode === 'email' && recordData.problemDescription && (
+                    <p className="mt-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] text-slate-700">
+                      <strong className="text-navy">Reported issue:</strong> {recordData.problemDescription}
+                    </p>
+                  )}
                 </div>
 
                 <div className="sm:text-right">
@@ -672,6 +873,12 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                   </div>
                 </div>
               </div>
+
+              {recordData.technicianNotes && (
+                <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-[12.5px] text-slate-700">
+                  <strong className="text-navy">Technician Notes:</strong> {recordData.technicianNotes}
+                </div>
+              )}
 
               {normalizeRepairStage(recordData.status) === 'Cancelled' && (
                 <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-[12.5px] text-rose-800">

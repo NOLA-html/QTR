@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import {
   initDatabase,
   readDatabase,
@@ -56,7 +56,12 @@ import {
 import { firebaseCentrecomService, type FirebaseProduct } from './server/firebaseCentrecomService.ts';
 import { prebuiltCatalogService } from './server/prebuiltCatalog.ts';
 import { BUILDER_PARTS, type BuilderPart } from './src/data/builderCatalog.ts';
-import { verifyAdmin, verifyCustomer, checkAdminAuth, getExpectedProjectId } from './server/adminAuth.ts';
+import { verifyAdmin, verifyCustomer, checkAdminAuth, checkCustomerAuth, getExpectedProjectId } from './server/adminAuth.ts';
+import {
+  parseCatalogImportRows,
+  validateImportRows,
+  computeCatalogueCoverageSummary
+} from './src/utils/catalogueImportLogic.ts';
 import { buildCustomerAccountOverview } from './server/customerAccountHelpers.ts';
 import { evaluateBuildCompatibility } from './src/utils/compatibility.ts';
 import {
@@ -82,6 +87,17 @@ import {
 import { getReadableDataPath, getWritableDataPath, isReadOnlyDeployment } from './server/storageDir.ts';
 import { isSmsConfigured, dispatchOptionalSms } from './server/smsService.ts';
 import { dispatchOptionalSmtpEmail } from './server/emailService.ts';
+import {
+  createServerGeminiClient,
+  getGeminiAutomationConfig,
+  getSafeGeminiSettingsStatus,
+  hasActiveGeminiKey,
+  removeAdminGeminiApiKey,
+  saveAdminGeminiApiKey,
+  testGeminiConnection,
+  updateGeminiAutomationConfig
+} from './server/geminiSettingsService.ts';
+import { runGeminiAssistedCentreComCheck } from './server/geminiPriceUpdater.ts';
 
 dotenv.config();
 
@@ -109,21 +125,8 @@ function checkTrackRateLimit(req: Request, res: Response): boolean {
   return true;
 }
 
-let aiClient: GoogleGenAI | null = null;
-if (process.env.GEMINI_API_KEY) {
-  try {
-    aiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build'
-        }
-      }
-    });
-  } catch (e) {
-    console.warn('GoogleGenAI init failed, using local diagnostic responder', e);
-  }
-}
+// Gemini clients are resolved dynamically per request via createServerGeminiClient()
+// so admin-stored encrypted keys and model selections apply immediately without restarts.
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -176,7 +179,7 @@ function getIntegrationStatusSummary() {
       nextScheduledMelbourneRunIso: stats.nextScheduledMelbourneRunIso
     },
     integrations: {
-      geminiConfigured: Boolean(aiClient && process.env.GEMINI_API_KEY),
+      geminiConfigured: hasActiveGeminiKey(),
       twilioConfigured: smsConfigured,
       smsConfigured,
       smsStatusLabel: smsConfigured ? 'Configured' : 'SMS not configured',
@@ -281,7 +284,9 @@ app.post('/api/repairs/ai-questions', async (req: Request, res: Response) => {
     let questions = fallbackQuestions;
     let usedAi = false;
 
-    if (aiClient && process.env.GEMINI_API_KEY) {
+    const dynamicAiClient = createServerGeminiClient();
+    const activeModel = getGeminiAutomationConfig().selectedModel;
+    if (dynamicAiClient) {
       try {
         const prompt = `You are a concise computer repair intake technician at Qwick Tech Repairs (Caulfield South, Melbourne).
 Customer device: ${deviceType || 'Computer'} (${manufacturerAndModel || 'Unknown model'}).
@@ -290,8 +295,8 @@ Powers on: ${turnsOn || 'Unknown'}.
 Customer description: "${String(problemDescription).slice(0, 600)}".
 Return JSON array of exactly 3 or 4 short practical follow-up diagnostic questions (strings) that help the technician quote faster. No markdown.`;
 
-        const resp = await aiClient.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        const resp = await dynamicAiClient.models.generateContent({
+          model: activeModel,
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
@@ -342,6 +347,7 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
       turnsOn,
       importantDataAffected,
       serviceSpeed,
+      estimatedCompletion,
       additionalNotes,
       attachment
     } = req.body;
@@ -401,6 +407,16 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
     });
 
     const normalizedEmail = email.trim().toLowerCase();
+    let optionalCustomerUid: string | null = null;
+    try {
+      if (req.headers.authorization?.startsWith('Bearer ')) {
+        const authRes = await checkCustomerAuth(req);
+        if (authRes.valid && authRes.uid) optionalCustomerUid = authRes.uid;
+      }
+    } catch {
+      // Optional customer session check never blocks guest submissions
+    }
+
     const db = readDatabase();
     let smsStatus: 'not_requested' | 'sent' | 'failed' | 'unconfigured' | 'blocked_opt_out' = 'not_requested';
     let smsMessage = '';
@@ -457,6 +473,7 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
     const newRepair: RepairRequest = {
       id: `rep-${Date.now()}`,
       referenceNumber: refNum,
+      customerUid: optionalCustomerUid,
       customerName: customerName.trim(),
       email: normalizedEmail,
       phone: phone ? phone.trim() : undefined,
@@ -488,6 +505,7 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
       collectionDetails: {
         method: 'Pending'
       },
+      estimatedCompletion: estimatedCompletion ? String(estimatedCompletion).trim() : null,
       confirmationEmail: {
         status: emailRecordStatus,
         subject: confirmationDraft.subject,
@@ -513,9 +531,12 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
       success: true,
       message: 'Repair request submitted successfully!',
       referenceNumber: refNum,
+      customerUid: optionalCustomerUid,
       trackingPath,
       status: 'Received',
+      estimatedCompletion: newRepair.estimatedCompletion || null,
       createdAt: now,
+      updatedAt: now,
       serviceSpeed: speed,
       estimatedTurnaround: speed === 'Express' ? '1–2 days' : '5–7 days',
       expressFee,
@@ -1893,10 +1914,20 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     const refNum = generateReferenceNumber('ORD');
     const orderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
+    let optionalCustomerUid: string | null = null;
+    try {
+      if (req.headers.authorization?.startsWith('Bearer ')) {
+        const authRes = await checkCustomerAuth(req);
+        if (authRes.valid && authRes.uid) optionalCustomerUid = authRes.uid;
+      }
+    } catch {
+      // Optional customer session check never blocks guest orders
+    }
 
     const newOrder: PcOrder = {
       id: orderId,
       referenceNumber: refNum,
+      customerUid: optionalCustomerUid,
       customerName: customerName.trim(),
       email: email.trim().toLowerCase(),
       phone: phone.trim(),
@@ -2048,7 +2079,9 @@ Key business rules:
 7. Formula: Final total = PC parts and Windows price + selected assembly package + selected delivery charge.
 8. Never ask customers for passwords. Be friendly, accurate, and concise.`;
 
-    if (aiClient && process.env.GEMINI_API_KEY) {
+    const chatAiClient = createServerGeminiClient();
+    const chatModel = getGeminiAutomationConfig().selectedModel;
+    if (chatAiClient) {
       try {
         const contents = [];
         if (Array.isArray(history) && history.length > 0) {
@@ -2066,8 +2099,8 @@ Key business rules:
           parts: [{ text: userQuery }]
         });
 
-        const response = await aiClient.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        const response = await chatAiClient.models.generateContent({
+          model: chatModel,
           contents,
           config: {
             systemInstruction
@@ -2218,7 +2251,8 @@ app.post('/api/compatibility/analyze', async (req: Request, res: Response) => {
     });
 
     let aiGuidance: string | null = null;
-    if (aiClient && process.env.GEMINI_API_KEY && report.hasAnyComponent) {
+    const compatAiClient = createServerGeminiClient();
+    if (compatAiClient && report.hasAnyComponent) {
       try {
         const selectedSummary = Object.entries(selectedParts)
           .filter(([, v]) => Boolean(v))
@@ -2236,8 +2270,8 @@ ${report.checks.map((c) => `- [${c.status.toUpperCase()}] ${c.category}: ${c.det
 
 Write a clear, honest 3-bullet technician review covering physical clearance/BIOS/cable notes and practical next step advice in plain Australian English. Never invent specs or claim parts fit if flagged warning/fail. Never output external store links.`;
 
-        const aiResp = await aiClient.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        const aiResp = await compatAiClient.models.generateContent({
+          model: getGeminiAutomationConfig().selectedModel,
           contents: prompt
         });
         aiGuidance = aiResp.text ? aiResp.text.trim() : null;
@@ -2371,7 +2405,8 @@ app.post('/api/builder/ai-assist', async (req: Request, res: Response) => {
     let picked = pickDeterministicBuild();
     let explanation = `Selected balanced verified parts in stock targeting ~A$${budgetAUD.toLocaleString('en-AU')} for ${rawUseCase}.`;
 
-    if (aiClient && process.env.GEMINI_API_KEY && publishedCatalog.length > 0) {
+    const builderAiClient = createServerGeminiClient();
+    if (builderAiClient && publishedCatalog.length > 0) {
       try {
         const partListSummary = ['cpu', 'motherboard', 'ram', 'gpu', 'storage', 'cooler', 'case', 'psu', 'os']
           .map((cat) => {
@@ -2382,8 +2417,8 @@ app.post('/api/builder/ai-assist', async (req: Request, res: Response) => {
           })
           .join('\n\n');
 
-        const aiResp = await aiClient.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        const aiResp = await builderAiClient.models.generateContent({
+          model: getGeminiAutomationConfig().selectedModel,
           contents: `Customer Request: "${rawPrompt || rawUseCase}"
 Target Budget (components only, AUD): A$${budgetAUD}
 Primary Use Case: ${rawUseCase}
@@ -3185,6 +3220,7 @@ const handleAdminRepairStatusUpdate = (req: Request, res: Response) => {
       status,
       technicianNotes,
       privateAdminNotes,
+      estimatedCompletion,
       note,
       newCustomerUpdate,
       repairQuote,
@@ -3244,6 +3280,9 @@ const handleAdminRepairStatusUpdate = (req: Request, res: Response) => {
 
     if (technicianNotes !== undefined) repair.technicianNotes = String(technicianNotes);
     if (privateAdminNotes !== undefined) repair.privateAdminNotes = String(privateAdminNotes);
+    if (estimatedCompletion !== undefined) {
+      repair.estimatedCompletion = estimatedCompletion ? String(estimatedCompletion).trim() : null;
+    }
 
     if (newCustomerUpdate && String(newCustomerUpdate).trim()) {
       repair.customerUpdates = repair.customerUpdates || [];
@@ -4041,15 +4080,16 @@ app.post('/api/admin/ai-catalogue/audit', verifyAdmin, async (req: Request, res:
     let aiSummary =
       'Audit checked Centre Com URL authenticity, AUD price presence, and non-box image verification flags. Zero unverified products are published.';
 
-    if (aiClient && process.env.GEMINI_API_KEY) {
+    const auditAiClient = createServerGeminiClient();
+    if (auditAiClient) {
       try {
         const prompt = `You are the QTR Centre Com Catalogue Quality Auditor.
 Summarize the moderation readiness of this component batch in 3 concise actionable bullet points for the workshop admin.
 Stats: total=${all.length}, published=${all.filter((p) => p.published).length}, awaitingPhoto=${all.filter((p) => p.imageReviewStatus === 'awaiting_verified_photo').length}, rejectedBox=${all.filter((p) => p.imageReviewStatus === 'rejected_box_photo').length}.
 Sample issues: ${JSON.stringify(auditResults.slice(0, 8))}`;
 
-        const aiResp = await aiClient.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        const aiResp = await auditAiClient.models.generateContent({
+          model: getGeminiAutomationConfig().selectedModel,
           contents: prompt
         });
         if (aiResp.text) aiSummary = aiResp.text;
@@ -4135,6 +4175,14 @@ interface CatalogImportBatch {
   appliedCount: number;
   createdCount: number;
   updatedCount: number;
+  foundCount?: number;
+  verifiedCount?: number;
+  duplicatesSkippedCount?: number;
+  missingSpecsCount?: number;
+  unverifiedImagesCount?: number;
+  unavailableCount?: number;
+  failureCount?: number;
+  failedRows?: any[];
   rolledBackAt: string | null;
   summary: string;
   previousSnapshot: FirebaseProduct[];
@@ -4158,129 +4206,6 @@ function writeImportHistory(batches: CatalogImportBatch[]) {
   fs.writeFileSync(file, JSON.stringify(batches.slice(0, 25), null, 2), 'utf-8');
 }
 
-function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
-  let current = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === ',' && !inQuotes) {
-      result.push(current.trim());
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  result.push(current.trim());
-  return result;
-}
-
-function parseCatalogImportRows(payload: any): { rows: any[]; parseError?: string } {
-  if (Array.isArray(payload?.rows)) return { rows: payload.rows };
-  if (typeof payload?.jsonText === 'string' && payload.jsonText.trim()) {
-    try {
-      const parsed = JSON.parse(payload.jsonText.trim());
-      if (Array.isArray(parsed)) return { rows: parsed };
-      return { rows: [], parseError: 'JSON payload must be an array of product objects.' };
-    } catch (e: any) {
-      return { rows: [], parseError: `Invalid JSON: ${e?.message || 'parse error'}` };
-    }
-  }
-  if (typeof payload?.csvText === 'string' && payload.csvText.trim()) {
-    const lines = payload.csvText
-      .split(/\r?\n/)
-      .map((l: string) => l.trim())
-      .filter(Boolean);
-    if (lines.length < 2) {
-      return { rows: [], parseError: 'CSV must include a header row and at least one product row.' };
-    }
-    const headers = parseCsvLine(lines[0]).map((h) => h.trim());
-    const rows = lines.slice(1).map((line: string) => {
-      const cols = parseCsvLine(line);
-      const obj: Record<string, any> = {};
-      headers.forEach((h, idx) => {
-        obj[h] = cols[idx] ?? '';
-      });
-      return obj;
-    });
-    return { rows };
-  }
-  return { rows: [], parseError: 'Provide rows, jsonText, or csvText.' };
-}
-
-function validateImportRows(rows: any[], existing: any[]) {
-  const existingMap = new Map(existing.map((p) => [p.productId, p]));
-  const existingNameKeys = new Set(
-    existing.map((p) => `${(p.manufacturer || '').trim().toLowerCase()}::${(p.model || '').trim().toLowerCase()}`)
-  );
-  const seenIds = new Set<string>();
-  const seenNameKeys = new Set<string>();
-
-  const validRows: any[] = [];
-  const invalidRows: Array<{ index: number; productId?: string; reason: string }> = [];
-  const duplicates: Array<{ index: number; productId: string; reason: string }> = [];
-
-  rows.forEach((raw, idx) => {
-    const productId = String(raw.productId || raw.id || '').trim();
-    const manufacturer = String(raw.manufacturer || raw.brand || '').trim();
-    const model = String(raw.model || raw.name || '').trim();
-    const category = String(raw.category || '').trim().toLowerCase();
-    const priceAUD = Number(raw.priceAUD ?? raw.price);
-    const productUrl = String(raw.productUrl || raw.centreComUrl || '').trim();
-    const imageUrl = raw.imageUrl ? String(raw.imageUrl).trim() : null;
-    const stockStatus = String(raw.stockStatus || 'in_stock').trim();
-
-    if (!productId || !manufacturer || !model || !category) {
-      invalidRows.push({ index: idx + 1, productId, reason: 'Missing required productId, manufacturer, model, or category.' });
-      return;
-    }
-    if (!Number.isFinite(priceAUD) || priceAUD <= 0) {
-      invalidRows.push({ index: idx + 1, productId, reason: 'priceAUD must be a positive number.' });
-      return;
-    }
-    if (productUrl && !firebaseCentrecomService.isValidCentreComUrl(productUrl)) {
-      invalidRows.push({ index: idx + 1, productId, reason: 'productUrl must point to https://www.centrecom.com.au/...' });
-      return;
-    }
-
-    const nameKey = `${manufacturer.toLowerCase()}::${model.toLowerCase()}`;
-    if (seenIds.has(productId) || seenNameKeys.has(nameKey)) {
-      duplicates.push({ index: idx + 1, productId, reason: 'Duplicate entry within this import batch.' });
-      return;
-    }
-    seenIds.add(productId);
-    seenNameKeys.add(nameKey);
-
-    const existingProd = existingMap.get(productId);
-    if (!existingProd && existingNameKeys.has(nameKey)) {
-      duplicates.push({ index: idx + 1, productId, reason: 'Same manufacturer + model already exists under another productId.' });
-      return;
-    }
-
-    validRows.push({
-      productId,
-      manufacturer,
-      model,
-      category,
-      priceAUD,
-      productUrl,
-      imageUrl,
-      stockStatus,
-      operation: existingProd ? 'update' : 'create',
-      previousPriceAUD: existingProd ? existingProd.priceAUD : null
-    });
-  });
-
-  return { validRows, invalidRows, duplicates };
-}
-
 // POST /api/admin/catalogue/import-preview
 app.post('/api/admin/catalogue/import-preview', verifyAdmin, async (req: Request, res: Response) => {
   try {
@@ -4291,10 +4216,12 @@ app.post('/api/admin/catalogue/import-preview', verifyAdmin, async (req: Request
     }
     const existing = await firebaseCentrecomService.getAllProducts();
     const preview = validateImportRows(rows, existing);
+    const coverage = computeCatalogueCoverageSummary(existing);
     res.json({
       success: true,
       totalRows: rows.length,
-      ...preview
+      ...preview,
+      coverage
     });
   } catch (error: any) {
     console.error('Import preview error:', error);
@@ -4311,33 +4238,61 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
       return;
     }
     const snapshot = await firebaseCentrecomService.getRawSnapshot();
-    const { validRows, invalidRows, duplicates } = validateImportRows(rows, snapshot);
+    const { validRows, invalidRows, duplicates, metrics } = validateImportRows(rows, snapshot);
     if (validRows.length === 0) {
       res.status(400).json({
         success: false,
         error: 'No valid non-duplicate rows to import.',
         invalidRows,
-        duplicates
+        duplicates,
+        metrics
       });
       return;
     }
 
     const now = new Date().toISOString();
+    const batchId = `imp-${Date.now()}`;
     let createdCount = 0;
     let updatedCount = 0;
 
     for (const row of validRows) {
       const existing = await firebaseCentrecomService.getProduct(row.productId);
+      const publishNow = row.verifiedImageAccepted && !row.isBoxPhoto && Boolean(row.imageUrl);
       if (existing) {
         await firebaseCentrecomService.saveProduct({
           ...existing,
+          sku: row.sku || existing.sku || row.productId,
           manufacturer: row.manufacturer,
           model: row.model,
           category: row.category,
+          subCategory: row.subCategory || existing.subCategory,
           priceAUD: row.priceAUD,
+          sellingPriceAUD: row.priceAUD,
           lastKnownPriceAUD: row.priceAUD,
           productUrl: row.productUrl || existing.productUrl,
-          stockStatus: row.stockStatus as any,
+          imageUrl: row.imageUrl ?? existing.imageUrl,
+          published: publishNow ? true : existing.published,
+          imageReviewStatus: publishNow ? 'verified' : existing.imageReviewStatus,
+          imageSource: publishNow ? 'centrecom' : existing.imageSource,
+          isBoxPhoto: row.isBoxPhoto ? true : existing.isBoxPhoto,
+          centreComUrlVerified: Boolean(row.productUrl || existing.centreComUrlVerified),
+          specifications: { ...(existing.specifications || {}), ...(row.specifications || {}) },
+          description: row.description || existing.description,
+          warranty: row.warranty || existing.warranty,
+          gstIncluded: row.gstIncluded,
+          platform: row.specifications?.platform || existing.platform,
+          socket: row.specifications?.socket || existing.socket,
+          ramType: row.specifications?.ramType || existing.ramType,
+          formFactor: row.specifications?.formFactor || existing.formFactor,
+          wattage: row.specifications?.wattage ?? existing.wattage,
+          importBatchId: batchId,
+          stockStatus: row.stockStatus,
+          status:
+            row.stockStatus === 'unavailable'
+              ? 'unavailable'
+              : publishNow
+              ? 'active'
+              : existing.status,
           lastCheckedAt: now,
           lastSuccessfulCheckAt: now,
           updatedAt: now
@@ -4346,50 +4301,87 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
       } else {
         await firebaseCentrecomService.saveProduct({
           productId: row.productId,
+          sku: row.sku || row.productId,
           manufacturer: row.manufacturer,
           model: row.model,
           category: row.category,
+          subCategory: row.subCategory,
           retailer: 'Centre Com',
           productUrl: row.productUrl,
           priceAUD: row.priceAUD,
+          sellingPriceAUD: row.priceAUD,
+          supplierCostAUD: row.priceAUD,
           currency: 'AUD',
-          imageUrl: null,
-          published: false,
-          imageReviewStatus: 'awaiting_verified_photo',
-          imageSource: 'unverified',
-          isBoxPhoto: false,
+          gstIncluded: row.gstIncluded,
+          imageUrl: row.imageUrl,
+          published: publishNow,
+          imageReviewStatus: row.isBoxPhoto
+            ? 'rejected_box_photo'
+            : publishNow
+            ? 'verified'
+            : 'awaiting_verified_photo',
+          imageSource: publishNow ? 'centrecom' : 'unverified',
+          isBoxPhoto: row.isBoxPhoto,
           centreComUrlVerified: Boolean(row.productUrl),
-          specifications: {},
-          status: 'needs_review',
+          specifications: row.specifications || {},
+          description: row.description,
+          warranty: row.warranty,
+          platform: row.specifications?.platform,
+          socket: row.specifications?.socket,
+          ramType: row.specifications?.ramType,
+          formFactor: row.specifications?.formFactor,
+          wattage: row.specifications?.wattage,
+          importBatchId: batchId,
+          status:
+            row.stockStatus === 'unavailable'
+              ? 'unavailable'
+              : publishNow
+              ? 'active'
+              : 'needs_review',
           lastCheckedAt: now,
-          lastSuccessfulCheckAt: null,
+          lastSuccessfulCheckAt: publishNow ? now : null,
           priceSource: 'Centre Com',
           lastKnownPriceAUD: row.priceAUD,
           refreshAttempts: 0,
           nextRefreshAt: null,
           createdAt: now,
           updatedAt: now,
-          lastErrorCode: 'AWAITING_VERIFIED_NON_BOX_PHOTO',
-          stockStatus: row.stockStatus as any
+          lastErrorCode: publishNow
+            ? null
+            : row.isBoxPhoto
+            ? 'REJECTED_BOX_OR_PACKAGING_PHOTO'
+            : 'AWAITING_VERIFIED_NON_BOX_PHOTO',
+          stockStatus: row.stockStatus
         });
         createdCount++;
       }
     }
 
     const batch: CatalogImportBatch = {
-      batchId: `imp-${Date.now()}`,
+      batchId,
       importedAt: now,
       importedBy: (req as any).adminUser?.email || 'Workshop Admin',
       appliedCount: validRows.length,
       createdCount,
       updatedCount,
+      foundCount: metrics.foundCount,
+      verifiedCount: metrics.verifiedCount,
+      duplicatesSkippedCount: metrics.duplicatesSkippedCount,
+      missingSpecsCount: metrics.missingSpecsCount,
+      unverifiedImagesCount: metrics.unverifiedImagesCount,
+      unavailableCount: metrics.unavailableCount,
+      failureCount: metrics.failureCount,
+      failedRows: invalidRows.map((r) => r.raw).filter(Boolean),
       rolledBackAt: null,
-      summary: `Imported ${validRows.length} rows (${createdCount} created awaiting verified photo, ${updatedCount} updated).`,
+      summary: `Imported ${validRows.length} of ${metrics.foundCount} items (${createdCount} created, ${updatedCount} updated, ${metrics.verifiedCount} verified images, ${metrics.unverifiedImagesCount} awaiting image review, ${metrics.duplicatesSkippedCount} duplicates skipped, ${metrics.failureCount} failed).`,
       previousSnapshot: snapshot
     };
     const history = readImportHistory();
     history.unshift(batch);
     writeImportHistory(history);
+
+    const updatedProducts = await firebaseCentrecomService.getAllProducts();
+    const coverage = computeCatalogueCoverageSummary(updatedProducts);
 
     res.json({
       success: true,
@@ -4400,8 +4392,17 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
         appliedCount: batch.appliedCount,
         createdCount: batch.createdCount,
         updatedCount: batch.updatedCount,
+        foundCount: batch.foundCount,
+        verifiedCount: batch.verifiedCount,
+        duplicatesSkippedCount: batch.duplicatesSkippedCount,
+        missingSpecsCount: batch.missingSpecsCount,
+        unverifiedImagesCount: batch.unverifiedImagesCount,
+        unavailableCount: batch.unavailableCount,
+        failureCount: batch.failureCount,
         summary: batch.summary
       },
+      metrics,
+      coverage,
       skippedInvalidCount: invalidRows.length,
       skippedDuplicateCount: duplicates.length
     });
@@ -4412,12 +4413,91 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
 });
 
 // GET /api/admin/catalogue/import-history
-app.get('/api/admin/catalogue/import-history', verifyAdmin, (_req: Request, res: Response) => {
+app.get('/api/admin/catalogue/import-history', verifyAdmin, async (_req: Request, res: Response) => {
   try {
     const history = readImportHistory().map(({ previousSnapshot: _snap, ...meta }) => meta);
-    res.json({ success: true, history });
+    const existing = await firebaseCentrecomService.getAllProducts();
+    const coverage = computeCatalogueCoverageSummary(existing);
+    res.json({ success: true, history, coverage });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message || 'Failed to load import history' });
+  }
+});
+
+// POST /api/admin/catalogue/import-retry/:batchId - Retry previously failed rows from an import batch
+app.post('/api/admin/catalogue/import-retry/:batchId', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const history = readImportHistory();
+    const target = history.find((b) => b.batchId === req.params.batchId);
+    if (!target) {
+      res.status(404).json({ success: false, error: 'Import batch not found' });
+      return;
+    }
+    const retryRows = Array.isArray(req.body?.rows) && req.body.rows.length > 0 ? req.body.rows : target.failedRows || [];
+    if (retryRows.length === 0) {
+      res.json({ success: true, retriedCount: 0, message: 'No failed rows remaining on this batch.' });
+      return;
+    }
+    const snapshot = await firebaseCentrecomService.getRawSnapshot();
+    const { validRows, invalidRows, duplicates, metrics } = validateImportRows(retryRows, snapshot);
+    const now = new Date().toISOString();
+    let appliedCount = 0;
+
+    for (const row of validRows) {
+      const publishNow = row.verifiedImageAccepted && !row.isBoxPhoto && Boolean(row.imageUrl);
+      await firebaseCentrecomService.saveProduct({
+        productId: row.productId,
+        sku: row.sku || row.productId,
+        manufacturer: row.manufacturer,
+        model: row.model,
+        category: row.category,
+        subCategory: row.subCategory,
+        retailer: 'Centre Com',
+        productUrl: row.productUrl,
+        priceAUD: row.priceAUD,
+        sellingPriceAUD: row.priceAUD,
+        supplierCostAUD: row.priceAUD,
+        currency: 'AUD',
+        gstIncluded: row.gstIncluded,
+        imageUrl: row.imageUrl,
+        published: publishNow,
+        imageReviewStatus: publishNow ? 'verified' : 'awaiting_verified_photo',
+        imageSource: publishNow ? 'centrecom' : 'unverified',
+        isBoxPhoto: row.isBoxPhoto,
+        centreComUrlVerified: Boolean(row.productUrl),
+        specifications: row.specifications || {},
+        description: row.description,
+        warranty: row.warranty,
+        importBatchId: `${target.batchId}-retry`,
+        status: publishNow ? 'active' : 'needs_review',
+        lastCheckedAt: now,
+        lastSuccessfulCheckAt: publishNow ? now : null,
+        priceSource: 'Centre Com',
+        lastKnownPriceAUD: row.priceAUD,
+        refreshAttempts: 0,
+        nextRefreshAt: null,
+        createdAt: now,
+        updatedAt: now,
+        lastErrorCode: publishNow ? null : 'AWAITING_VERIFIED_NON_BOX_PHOTO',
+        stockStatus: row.stockStatus
+      });
+      appliedCount++;
+    }
+
+    target.failedRows = invalidRows.map((r) => r.raw).filter(Boolean);
+    target.failureCount = invalidRows.length;
+    writeImportHistory(history);
+
+    res.json({
+      success: true,
+      retriedCount: appliedCount,
+      remainingFailures: invalidRows.length,
+      skippedDuplicates: duplicates.length,
+      metrics
+    });
+  } catch (error: any) {
+    console.error('Import retry error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to retry failed batch' });
   }
 });
 
@@ -4483,10 +4563,11 @@ app.post('/api/admin/ai-price-checker', verifyAdmin, async (req: Request, res: R
       .filter(Boolean);
 
     let aiSummary = `Checked ${products.length} Centre Com catalog items: ${findings.length} item(s) flagged for pricing refresh or review.`;
-    if (aiClient && process.env.GEMINI_API_KEY) {
+    const priceAiClient = createServerGeminiClient();
+    if (priceAiClient) {
       try {
-        const resp = await aiClient.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        const resp = await priceAiClient.models.generateContent({
+          model: getGeminiAutomationConfig().selectedModel,
           contents: `You are QTR's internal pricing analyst. Summarize top pricing actions in 3 short plain-text bullets from this check (${products.length} items total, ${findings.length} flagged): ${JSON.stringify(
             findings.slice(0, 12)
           )}`
@@ -4989,6 +5070,123 @@ app.get('/api/admin/integrations', verifyAdmin, (_req: Request, res: Response) =
 app.get('/api/admin/security-logs', verifyAdmin, (_req: Request, res: Response) => {
   const db = readDatabase();
   res.json({ success: true, logs: db.securityLogs || [] });
+});
+
+// ==========================================
+// ADMIN GEMINI AI & AUTOMATED CENTRE COM PRICE UPDATER
+// ==========================================
+
+app.get('/api/admin/gemini-settings', verifyAdmin, (_req: Request, res: Response) => {
+  try {
+    res.json({
+      success: true,
+      settings: getSafeGeminiSettingsStatus()
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to read Gemini settings' });
+  }
+});
+
+app.post('/api/admin/gemini-settings/key', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey : '';
+    const settings = saveAdminGeminiApiKey(apiKey, adminEmail);
+    res.json({
+      success: true,
+      message: 'Google Gemini API key encrypted and stored securely on the server.',
+      settings
+    });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error?.message || 'Failed to save Gemini API key' });
+  }
+});
+
+app.delete('/api/admin/gemini-settings/key', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const settings = removeAdminGeminiApiKey(adminEmail);
+    res.json({
+      success: true,
+      message: 'Admin-stored Gemini API key removed from server storage.',
+      settings
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to remove Gemini API key' });
+  }
+});
+
+app.put('/api/admin/gemini-settings', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const { selectedModel, autoApplyVerifiedMatches } = req.body || {};
+    updateGeminiAutomationConfig(
+      {
+        ...(selectedModel !== undefined ? { selectedModel: String(selectedModel) } : {}),
+        ...(autoApplyVerifiedMatches !== undefined
+          ? { autoApplyVerifiedMatches: Boolean(autoApplyVerifiedMatches) }
+          : {})
+      },
+      adminEmail
+    );
+    res.json({
+      success: true,
+      message: 'Gemini automation settings updated.',
+      settings: getSafeGeminiSettingsStatus()
+    });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error?.message || 'Failed to update Gemini settings' });
+  }
+});
+
+app.post('/api/admin/gemini-settings/test', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const overrideKey = typeof req.body?.apiKey === 'string' && req.body.apiKey.trim() ? req.body.apiKey.trim() : undefined;
+    const overrideModel =
+      typeof req.body?.model === 'string' && req.body.model.trim() ? req.body.model.trim() : undefined;
+
+    const result = await testGeminiConnection({
+      overrideKey,
+      overrideModel,
+      adminEmail,
+      persistStatus: !overrideKey
+    });
+
+    res.status(result.ok ? 200 : 400).json({
+      success: result.ok,
+      result,
+      settings: getSafeGeminiSettingsStatus()
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Connection test failed' });
+  }
+});
+
+app.post('/api/admin/gemini-price-updater/run', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const { productIds, category, scope, limit } = req.body || {};
+    const run = await runGeminiAssistedCentreComCheck({
+      productIds: Array.isArray(productIds) ? productIds.map(String) : undefined,
+      category: typeof category === 'string' ? category : undefined,
+      scope:
+        scope === 'stale' || scope === 'published' || scope === 'selected' || scope === 'all'
+          ? scope
+          : 'all',
+      limit: Number(limit) || 12,
+      adminEmail
+    });
+
+    res.json({
+      success: true,
+      run,
+      settings: getSafeGeminiSettingsStatus(),
+      stats: firebaseCentrecomService.getStats()
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Automated Centre Com price check failed' });
+  }
 });
 
 // Explicit JSON 404 & Error handlers for /api/* (never return HTML for API failures)

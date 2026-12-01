@@ -20,7 +20,10 @@ import { safeFetchJson } from '../utils/safeFetch.ts';
 import { formatAud } from '../utils/pricing.ts';
 import { getGmailAccessToken, getGmailAccountEmail } from '../utils/googleAuth.ts';
 import { sendGmailMessage } from '../utils/gmailService.ts';
-import { ADMIN_EMAIL } from '../utils/firestoreSync.ts';
+import {
+  ADMIN_EMAIL,
+  updateRepairInFirestoreAdmin
+} from '../utils/firestoreSync.ts';
 
 interface RepairPartItem {
   id?: string;
@@ -47,6 +50,7 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
   const [privateAdminNotes, setPrivateAdminNotes] = useState('');
   const [newCustomerUpdate, setNewCustomerUpdate] = useState('');
   const [callbackScheduledAt, setCallbackScheduledAt] = useState('');
+  const [estimatedCompletion, setEstimatedCompletion] = useState('');
 
   // Repair quote state
   const [quoteEnabled, setQuoteEnabled] = useState(false);
@@ -86,6 +90,7 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
     setPrivateAdminNotes(repair.privateAdminNotes || '');
     setNewCustomerUpdate('');
     setCallbackScheduledAt(repair.callbackScheduledAt || '');
+    setEstimatedCompletion(repair.estimatedCompletion || '');
 
     if (repair.repairQuote) {
       setQuoteEnabled(true);
@@ -145,6 +150,7 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
         technicianNotes,
         privateAdminNotes,
         callbackScheduledAt: callbackScheduledAt.trim() || null,
+        estimatedCompletion: estimatedCompletion.trim() || null,
         partsRequired,
         collectionDetails: {
           method: collectionMethod,
@@ -180,6 +186,8 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
         setErrorMsg(error || data?.error || 'Failed to update repair record');
         return;
       }
+
+      await updateRepairInFirestoreAdmin(repair, data.repair || payload);
 
       setNewCustomerUpdate('');
       setSuccessMsg('Repair ticket updated cleanly.');
@@ -276,6 +284,11 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
         return;
       }
 
+      await updateRepairInFirestoreAdmin(repair, {
+        ...(data.repair || {}),
+        confirmationEmailStatus: sendRes.success ? 'sent' : 'failed'
+      });
+
       await onUpdated();
 
       if (sendRes.success) {
@@ -352,8 +365,8 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
           </div>
 
           <form id="repair-ops-form" onSubmit={handleSaveRepair} className="space-y-4">
-            {/* Stage & Callback */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Stage, Estimated Completion & Callback */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">8-Stage Repair Workflow Status</label>
                 <select
@@ -369,9 +382,19 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
                 </select>
               </div>
               <div>
+                <label className="block font-bold text-slate-700 mb-1">Estimated Completion</label>
+                <input
+                  type="text"
+                  value={estimatedCompletion}
+                  onChange={(e) => setEstimatedCompletion(e.target.value)}
+                  placeholder="e.g. Fri 4:00 PM / 2 business days"
+                  className="w-full p-2.5 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
                 <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
                   <PhoneCall className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Scheduled Callback (Creates Call Queue Entry)</span>
+                  <span>Scheduled Callback</span>
                 </label>
                 <input
                   type="text"

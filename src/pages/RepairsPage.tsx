@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { AddToCalendarButton } from '../components/AddToCalendarButton.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { auth } from '../firebase.ts';
+import { saveRepairToFirestore } from '../utils/firestoreSync.ts';
 
 interface RepairsPageProps {
   scrollToId?: string;
@@ -130,6 +132,7 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
   const [submittedTrackingPath, setSubmittedTrackingPath] = useState<string | null>(null);
   const [copiedTrackLink, setCopiedTrackLink] = useState(false);
   const [submittedSummary, setSubmittedSummary] = useState<any | null>(null);
+  const [firestoreWarning, setFirestoreWarning] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialCategory) {
@@ -271,10 +274,21 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
       : issueDescription.trim();
 
     setSubmitting(true);
+    setFirestoreWarning(null);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        try {
+          const token = await auth.currentUser.getIdToken();
+          headers.Authorization = `Bearer ${token}`;
+        } catch {
+          // Non-blocking optional auth token
+        }
+      }
+
       const { ok, data, error: fetchErr } = await safeFetchJson('/api/repairs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           customerName: customerName.trim(),
           email: email.trim(),
@@ -296,6 +310,39 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
 
       if (!ok || !data?.success) {
         throw new Error(fetchErr || data?.error || 'Could not submit repair request.');
+      }
+
+      // Persist permanently to Firestore (/repairs/{ref} + /trackingLookup/{hash})
+      try {
+        await saveRepairToFirestore({
+          referenceNumber: data.referenceNumber,
+          customerUid: auth.currentUser?.uid ?? data.customerUid ?? null,
+          customerName: customerName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          preferredContactMethod,
+          smsOptIn,
+          deviceType,
+          manufacturerAndModel: model.trim() || 'Not specified',
+          operatingSystem: operatingSystem || 'Not sure',
+          repairCategory: serviceRequired,
+          problemDescription: combinedDescription,
+          turnsOn,
+          importantDataAffected: 'Not sure',
+          serviceSpeed: data.serviceSpeed || serviceSpeed,
+          expressFee: data.expressFee ?? (serviceSpeed === 'Express' ? 15 : 0),
+          additionalNotes: attachedFileName ? `Photo attached: ${attachedFileName}` : '',
+          attachmentFileName: attachedFilePayload?.fileName || null,
+          confirmationEmailStatus: data.confirmationEmailStatus || 'pending_dispatch',
+          createdAt: data.createdAt || new Date().toISOString(),
+          updatedAt: data.updatedAt || data.createdAt || new Date().toISOString(),
+          estimatedCompletion: data.estimatedCompletion || null
+        });
+      } catch (fsErr: any) {
+        console.warn('Firestore repair persistence warning:', fsErr);
+        setFirestoreWarning(
+          'Your repair was logged, though cloud backup sync had a temporary delay. Keep your reference number handy.'
+        );
       }
 
       setSubmittedRef(data.referenceNumber);
@@ -524,9 +571,19 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                   </div>
                 )}
 
+                {firestoreWarning && (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] text-amber-800">
+                    {firestoreWarning}
+                  </div>
+                )}
+
                 {submittedTrackingPath && (
                   <div className="rounded-md border border-sky-200 bg-sky-50/70 p-3.5 text-[12px] space-y-2">
-                    <div className="font-semibold text-navy">Direct repair tracking link</div>
+                    <div className="font-semibold text-navy">Permanent tracking saved across sessions</div>
+                    <p className="text-[11.5px] text-slate-600">
+                      Even if you close this tab or browser, you can retrieve your full repair status on the Track page using{' '}
+                      <strong>{submittedRef}</strong> + your email ({email.trim()}) or by signing in with Google.
+                    </p>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <code className="truncate font-mono text-[11.5px] text-slate-700">
                         {`${window.location.origin}${submittedTrackingPath}`}

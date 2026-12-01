@@ -21,6 +21,7 @@ import { useCart } from '../context/CartContext.tsx';
 import { ProductImageWithPreview } from '../components/ProductImageWithPreview.tsx';
 import { CheaperPriceCheckerModal } from '../components/CheaperPriceCheckerModal.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { fetchProductsFromFirestore } from '../utils/firestoreSync.ts';
 
 interface ComponentsPageProps {
   selectedId?: string;
@@ -52,14 +53,61 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
 
   useEffect(() => {
     let active = true;
-    safeFetchJson('/api/catalogue/published').then((res) => {
-      if (active && res.ok && res.data?.success) {
-        const map: Record<string, any> = {};
-        (res.data.products || []).forEach((p: any) => {
-          map[p.id || p.productId] = p;
-        });
-        setPublishedServerProducts(map);
+    Promise.all([
+      safeFetchJson<any>('/api/catalogue/published').catch(() => ({ ok: false, data: null })),
+      fetchProductsFromFirestore(true).catch(() => [])
+    ]).then(([res, fsProducts]) => {
+      if (!active) return;
+      const map: Record<string, any> = {};
+      for (const p of fsProducts || []) {
+        const id = p.productId || p.id;
+        if (!id) continue;
+        if (!p.published || p.isBoxPhoto || p.imageReviewStatus !== 'verified') continue;
+        if (!isVerifiedNonPlaceholderImage(p.imageUrl)) continue;
+        const rawCat = String(p.category || 'accessories').toLowerCase();
+        const normCat =
+          rawCat === 'fan'
+            ? 'fans'
+            : rawCat === 'networking' || rawCat === 'cables_accessories'
+            ? 'accessories'
+            : rawCat;
+        map[id] = {
+          id,
+          productId: id,
+          name: p.model || p.name || id,
+          brand: p.brand || p.manufacturer || 'Centre Com',
+          category: normCat,
+          price: Number(p.sellingPriceAUD ?? p.priceAUD ?? 0),
+          image: p.imageUrl,
+          undersideImageUrl: p.undersideImageUrl || null,
+          published: true,
+          imageReviewStatus: 'verified',
+          imageSource: p.imageSource || 'centrecom',
+          isBoxPhoto: false,
+          stockStatus: p.stockStatus || 'in_stock',
+          socket: p.socket,
+          ramType: p.ramType,
+          formFactor: p.formFactor,
+          wattage: p.wattage,
+          specs: p.specifications || {},
+          description: p.description || `${p.brand || p.manufacturer || ''} ${p.model || ''}`.trim()
+        };
       }
+      if (res.ok && res.data?.success) {
+        (res.data.products || []).forEach((p: any) => {
+          const id = p.id || p.productId;
+          if (!id) return;
+          const rawCat = String(p.category || 'accessories').toLowerCase();
+          const normCat =
+            rawCat === 'fan'
+              ? 'fans'
+              : rawCat === 'networking' || rawCat === 'cables_accessories'
+              ? 'accessories'
+              : rawCat;
+          map[id] = { ...map[id], ...p, category: normCat };
+        });
+      }
+      setPublishedServerProducts(map);
     });
     return () => {
       active = false;

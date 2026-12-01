@@ -25,6 +25,7 @@ import {
 } from './pricingRules.ts';
 import { readDatabase, writeDatabase, type DailyMonitorRunRecord } from './db.ts';
 import { getReadableDataPath, getWritableDataPath, getWritableDataDir } from './storageDir.ts';
+import { extractCentreComPageData } from './centreComMatcher.ts';
 
 export type ImageReviewStatus =
   | 'verified'
@@ -44,8 +45,10 @@ export interface FirebaseProduct {
   productId: string;
   sku?: string;
   manufacturer: string;
+  brand?: string;
   model: string;
   category: string;
+  subCategory?: string;
   retailer: 'Centre Com';
   productUrl: string;
   priceAUD: number | null;
@@ -56,6 +59,7 @@ export interface FirebaseProduct {
   monitoringPaused?: boolean;
   pendingReviewChange?: PendingPriceReviewChange | null;
   currency: 'AUD';
+  gstIncluded?: boolean;
   imageUrl: string | null;
   undersideImageUrl?: string | null;
   published: boolean;
@@ -64,6 +68,14 @@ export interface FirebaseProduct {
   isBoxPhoto: boolean;
   centreComUrlVerified: boolean;
   specifications: Record<string, any>;
+  description?: string;
+  warranty?: string;
+  importBatchId?: string;
+  platform?: string;
+  socket?: string;
+  ramType?: string;
+  formFactor?: string;
+  wattage?: number;
   status: 'active' | 'stale' | 'unavailable' | 'price_check_failed' | 'needs_review';
   lastCheckedAt: string | null;
   lastSuccessfulCheckAt: string | null;
@@ -355,15 +367,6 @@ class FirebaseCentrecomService {
     this.productsCache.set(normalized.productId, normalized);
     this.saveLocalCache();
 
-    if (this.db && typeof window !== 'undefined') {
-      try {
-        const docRef = doc(this.db, 'products', normalized.productId);
-        await setDoc(docRef, normalized, { merge: true });
-      } catch (err) {
-        console.warn(`Firestore sync warning for ${normalized.productId}:`, (err as any)?.message || err);
-      }
-    }
-
     return normalized;
   }
 
@@ -645,15 +648,6 @@ class FirebaseCentrecomService {
       this.historyCache = this.historyCache.slice(0, 1000);
     }
     this.saveLocalCache();
-
-    if (this.db && typeof window !== 'undefined') {
-      try {
-        const docRef = doc(this.db, 'priceHistory', entry.id);
-        await setDoc(docRef, entry);
-      } catch (err) {
-        console.warn(`Firestore priceHistory write warning for ${entry.id}:`, (err as any)?.message || err);
-      }
-    }
   }
 
   public async getPriceHistory(productId: string): Promise<FirebasePriceHistory[]> {
@@ -832,37 +826,24 @@ class FirebaseCentrecomService {
       }
 
       const html = await response.text();
-      let extractedPrice: number | null = null;
-      const jsonLdMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
-      if (jsonLdMatch && jsonLdMatch[1]) {
-        try {
-          const parsed = JSON.parse(jsonLdMatch[1]);
-          if (parsed.offers?.price) {
-            extractedPrice = parseFloat(parsed.offers.price);
-          } else if (Array.isArray(parsed) && parsed[0]?.offers?.price) {
-            extractedPrice = parseFloat(parsed[0].offers.price);
-          }
-        } catch {}
+      const extracted = extractCentreComPageData(html, product.productUrl);
+      const extractedPrice = extracted.priceAUD;
+      if (extracted.stockStatus) {
+        product.stockStatus = extracted.stockStatus;
       }
 
-      if (!extractedPrice || isNaN(extractedPrice)) {
-        const priceRegexes = [
-          /itemprop="price"[^>]*content="([0-9.]+)"/i,
-          /data-price="([0-9.]+)"/i,
-          /class="[^"]*product-price[^"]*"[^>]*>\s*\$?([0-9,]+(\.[0-9]{2})?)/i,
-          /<span[^>]*class="[^"]*price[^"]*"[^>]*>\s*\$?([0-9,]+(\.[0-9]{2})?)/i
-        ];
-        for (const regex of priceRegexes) {
-          const match = html.match(regex);
-          if (match && match[1]) {
-            const raw = match[1].replace(/,/g, '');
-            const parsed = parseFloat(raw);
-            if (!isNaN(parsed) && parsed > 5) {
-              extractedPrice = parsed;
-              break;
-            }
-          }
-        }
+      if (extracted.stockStatus === 'unavailable' && (!extractedPrice || extractedPrice <= 0)) {
+        product.status = 'unavailable';
+        product.lastSuccessfulCheckAt = now;
+        product.refreshAttempts = 0;
+        product.lastErrorCode = 'CENTRECOM_OUT_OF_STOCK';
+        await this.saveProduct(product);
+        return {
+          success: true,
+          product,
+          message: 'Centre Com listing verified as out of stock / unavailable; existing price preserved.',
+          priceChanged: false
+        };
       }
 
       if (extractedPrice && extractedPrice > 0) {

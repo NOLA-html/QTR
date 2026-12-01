@@ -1,14 +1,130 @@
 {
   "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer profile stored at /users/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 150 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "suburb": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 20 },
+        "postcode": { "type": "string", "maxLength": 12 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "RepairRequest": {
+      "title": "RepairRequest",
+      "description": "Customer repair request permanently stored in Firestore /repairs/{repairId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "lookupHash": { "type": "string", "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "preferredContactMethod": { "type": "string", "enum": ["Email", "Phone", "SMS"] },
+        "smsOptIn": { "type": "boolean" },
+        "deviceType": { "type": "string", "maxLength": 60 },
+        "manufacturerAndModel": { "type": "string", "maxLength": 200 },
+        "operatingSystem": { "type": "string", "maxLength": 60 },
+        "repairCategory": { "type": "string", "maxLength": 120 },
+        "problemDescription": { "type": "string", "maxLength": 3000 },
+        "serviceSpeed": { "type": "string", "enum": ["Regular", "Express"] },
+        "expressFee": { "type": "number" },
+        "turnsOn": { "type": "string", "enum": ["Yes", "No", "Intermittent"] },
+        "importantDataAffected": { "type": "string", "enum": ["Yes", "No", "Not sure"] },
+        "additionalNotes": { "type": "string", "maxLength": 1000 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Received",
+            "Diagnosing",
+            "Awaiting Customer Approval",
+            "Repairing",
+            "Waiting for Parts",
+            "Ready for Collection or Return",
+            "Completed",
+            "Cancelled"
+          ]
+        },
+        "stageHistory": { "type": "array" },
+        "customerUpdates": { "type": "array" },
+        "repairQuote": { "type": "object" },
+        "partsRequired": { "type": "array" },
+        "collectionDetails": { "type": "object" },
+        "technicianNotes": { "type": "string", "maxLength": 2000 },
+        "privateAdminNotes": { "type": "string", "maxLength": 2000 },
+        "estimatedCompletion": { "type": "string", "maxLength": 80 },
+        "callbackScheduledAt": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "referenceNumber",
+        "lookupHash",
+        "customerName",
+        "email",
+        "deviceType",
+        "repairCategory",
+        "problemDescription",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrackingLookup": {
+      "title": "TrackingLookup",
+      "description": "Privacy-preserving guest repair/order tracking document keyed by SHA-256(ref:email).",
+      "type": "object",
+      "properties": {
+        "lookupHash": { "type": "string", "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "recordType": { "type": "string", "enum": ["repair", "pc_order"] },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "deviceType": { "type": "string", "maxLength": 60 },
+        "manufacturerAndModel": { "type": "string", "maxLength": 200 },
+        "operatingSystem": { "type": "string", "maxLength": 60 },
+        "repairCategory": { "type": "string", "maxLength": 120 },
+        "problemDescription": { "type": "string", "maxLength": 3000 },
+        "serviceSpeed": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "maxLength": 80 },
+        "technicianNotes": { "type": "string", "maxLength": 2000 },
+        "estimatedCompletion": { "type": "string", "maxLength": 80 },
+        "stageHistory": { "type": "array" },
+        "customerUpdates": { "type": "array" },
+        "partsRequired": { "type": "array" },
+        "collectionDetails": { "type": "object" },
+        "repairQuote": { "type": "object" },
+        "pcName": { "type": "string", "maxLength": 200 },
+        "finalTotal": { "type": "number" },
+        "buildService": { "type": "object" },
+        "deliveryMethod": { "type": "object" },
+        "customerTracking": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["lookupHash", "recordType", "referenceNumber", "status", "createdAt", "updatedAt"]
+    },
     "Product": {
       "title": "Product",
       "description": "Centre Com PC component record with live AUD pricing, verified product URL, non-box photo moderation status, and specifications.",
       "type": "object",
       "properties": {
         "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "maxLength": 128 },
         "manufacturer": { "type": "string", "maxLength": 100 },
+        "brand": { "type": "string", "maxLength": 100 },
         "model": { "type": "string", "maxLength": 200 },
         "category": { "type": "string", "maxLength": 50 },
+        "subCategory": { "type": "string", "maxLength": 80 },
         "retailer": { "type": "string", "maxLength": 50, "enum": ["Centre Com"] },
         "productUrl": { "type": "string", "maxLength": 500 },
         "priceAUD": { "type": "number" },
@@ -19,6 +135,7 @@
         "monitoringPaused": { "type": "boolean" },
         "pendingReviewChange": { "type": "object" },
         "currency": { "type": "string", "enum": ["AUD"] },
+        "gstIncluded": { "type": "boolean" },
         "imageUrl": { "type": "string", "maxLength": 500 },
         "undersideImageUrl": { "type": "string", "maxLength": 500 },
         "published": { "type": "boolean" },
@@ -30,6 +147,14 @@
         "isBoxPhoto": { "type": "boolean" },
         "centreComUrlVerified": { "type": "boolean" },
         "specifications": { "type": "object" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "warranty": { "type": "string", "maxLength": 120 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "socket": { "type": "string", "maxLength": 40 },
+        "ramType": { "type": "string", "maxLength": 40 },
+        "formFactor": { "type": "string", "maxLength": 40 },
+        "wattage": { "type": "number" },
         "stockStatus": {
           "type": "string",
           "enum": ["in_stock", "low_stock", "out_of_stock", "check_store"]
@@ -112,13 +237,19 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "referenceNumber": { "type": "string", "maxLength": 40 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "lookupHash": { "type": "string", "maxLength": 64 },
         "customerName": { "type": "string", "maxLength": 120 },
         "email": { "type": "string", "maxLength": 150 },
         "phone": { "type": "string", "maxLength": 40 },
+        "shippingAddress": { "type": "object" },
         "pcId": { "type": "string", "maxLength": 128 },
         "pcName": { "type": "string", "maxLength": 200 },
         "pcBasePrice": { "type": "number" },
+        "components": { "type": "array" },
+        "buildService": { "type": "object" },
         "subtotalBeforeDelivery": { "type": "number" },
+        "deliveryMethod": { "type": "object" },
         "finalTotal": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["card", "bank_transfer", "pickup_cash"] },
         "paymentStatus": { "type": "string", "enum": ["Pending", "Paid", "Part Paid", "Refunded"] },
@@ -141,6 +272,12 @@
             "Cancelled"
           ]
         },
+        "stageHistory": { "type": "array" },
+        "partsList": { "type": "array" },
+        "orderTests": { "type": "object" },
+        "notifications": { "type": "array" },
+        "customerTracking": { "type": "object" },
+        "technicianNotes": { "type": "string", "maxLength": 2000 },
         "estimatedCompletionDate": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
@@ -283,6 +420,18 @@
     }
   },
   "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated customer accounts and contact preferences."
+    },
+    "/repairs/{repairId}": {
+      "schema": { "$ref": "#/entities/RepairRequest" },
+      "description": "Permanent Firestore repair requests accessible to the owner customer and admin."
+    },
+    "/trackingLookup/{lookupHash}": {
+      "schema": { "$ref": "#/entities/TrackingLookup" },
+      "description": "Guest tracking records indexed by SHA-256(referenceNumber:email) with zero PII leakage."
+    },
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
       "description": "Catalogue of PC components with verified Centre Com pricing, moderation status, specifications, and availability."
@@ -297,7 +446,7 @@
     },
     "/pcOrders/{orderId}": {
       "schema": { "$ref": "#/entities/PcOrder" },
-      "description": "Customer custom PC & prebuilt orders (PII isolated to admin)."
+      "description": "Customer custom PC & prebuilt orders accessible to owning customer and admin."
     },
     "/pcOrders/{orderId}/parts/{partId}": {
       "schema": { "$ref": "#/entities/OrderPart" },

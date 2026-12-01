@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useCart } from '../context/CartContext.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { auth } from '../firebase.ts';
+import { saveOrderToFirestore } from '../utils/firestoreSync.ts';
 import {
   ASSEMBLY_INCLUDED_VALUE_AUD,
   formatAud,
@@ -215,14 +217,37 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         disclaimerVersion: disclaimerData.version
       };
 
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        try {
+          const token = await auth.currentUser.getIdToken();
+          headers.Authorization = `Bearer ${token}`;
+        } catch {
+          // Optional auth header
+        }
+      }
+
       const { ok, data, error } = await safeFetchJson<any>('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload)
       });
 
       if (!ok || !data?.success) {
         throw new Error(error || data?.error || 'Failed to submit order enquiry.');
+      }
+
+      // Persist order to Firestore so customer and admin retain full access across restarts/tabs
+      try {
+        await saveOrderToFirestore({
+          ...data.order,
+          customerUid: auth.currentUser?.uid ?? null,
+          email: payload.email,
+          phone: payload.phone,
+          shippingAddress: payload.shippingAddress
+        });
+      } catch (fsErr) {
+        console.warn('Firestore order persistence warning:', fsErr);
       }
 
       setShowDisclaimerModal(false);

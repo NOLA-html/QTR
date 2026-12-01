@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isLookupHash(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -37,11 +41,105 @@ service cloud.firestore {
       );
     }
 
+    function isRecordOwner(data) {
+      return isSignedIn() && (
+        (('customerUid' in data) && data.customerUid == request.auth.uid) ||
+        (request.auth.token.email_verified == true && ('email' in data) && data.email == request.auth.token.email)
+      );
+    }
+
     // 3. Entity Validation Blueprints
     function isValidCentreComUrl(url) {
       return url is string
         && url.size() <= 500
         && url.matches('^https://(www\\.)?centrecom\\.com\\.au/.*$');
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'phone', 'suburb', 'state', 'postcode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 150
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('suburb' in data) || (data.suburb is string && data.suburb.size() <= 80))
+        && (!('state' in data) || (data.state is string && data.state.size() <= 20))
+        && (!('postcode' in data) || (data.postcode is string && data.postcode.size() <= 12))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidRepairShape(data, repairId) {
+      return data.keys().hasAll([
+          'id', 'referenceNumber', 'lookupHash', 'customerName', 'email',
+          'deviceType', 'repairCategory', 'problemDescription', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'customerUid', 'lookupHash', 'customerName', 'email',
+          'phone', 'preferredContactMethod', 'smsOptIn', 'deviceType',
+          'manufacturerAndModel', 'operatingSystem', 'repairCategory',
+          'problemDescription', 'symptoms', 'turnsOn', 'importantDataAffected',
+          'serviceSpeed', 'expressFee', 'additionalNotes', 'status',
+          'stageHistory', 'customerUpdates', 'repairQuote', 'partsRequired',
+          'collectionDetails', 'technicianNotes', 'privateAdminNotes',
+          'estimatedCompletion', 'callbackScheduledAt', 'attachmentFileName',
+          'confirmationEmailStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == repairId
+        && data.referenceNumber is string && data.referenceNumber == repairId && data.referenceNumber.size() <= 40
+        && isLookupHash(data.lookupHash)
+        && (!('customerUid' in data) || data.customerUid == null || (data.customerUid is string && data.customerUid.size() <= 128))
+        && data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 120
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 150
+        && (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 40))
+        && (!('preferredContactMethod' in data) || data.preferredContactMethod in ['Email', 'Phone', 'SMS'])
+        && (!('smsOptIn' in data) || data.smsOptIn is bool)
+        && data.deviceType is string && data.deviceType.size() > 0 && data.deviceType.size() <= 60
+        && (!('manufacturerAndModel' in data) || (data.manufacturerAndModel is string && data.manufacturerAndModel.size() <= 200))
+        && (!('operatingSystem' in data) || (data.operatingSystem is string && data.operatingSystem.size() <= 60))
+        && data.repairCategory is string && data.repairCategory.size() > 0 && data.repairCategory.size() <= 120
+        && data.problemDescription is string && data.problemDescription.size() > 0 && data.problemDescription.size() <= 3000
+        && (!('serviceSpeed' in data) || data.serviceSpeed in ['Regular', 'Express'])
+        && (!('expressFee' in data) || (data.expressFee is number && data.expressFee >= 0 && data.expressFee <= 500))
+        && data.status in [
+          'Received', 'Diagnosing', 'Awaiting Customer Approval', 'Repairing',
+          'Waiting for Parts', 'Ready for Collection or Return', 'Completed', 'Cancelled'
+        ]
+        && (!('technicianNotes' in data) || data.technicianNotes == null || (data.technicianNotes is string && data.technicianNotes.size() <= 2000))
+        && (!('privateAdminNotes' in data) || data.privateAdminNotes == null || (data.privateAdminNotes is string && data.privateAdminNotes.size() <= 2000))
+        && (!('estimatedCompletion' in data) || data.estimatedCompletion == null || (data.estimatedCompletion is string && data.estimatedCompletion.size() <= 80))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTrackingLookupShape(data, lookupId) {
+      return data.keys().hasAll([
+          'lookupHash', 'recordType', 'referenceNumber', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'lookupHash', 'recordType', 'referenceNumber', 'customerName',
+          'deviceType', 'manufacturerAndModel', 'operatingSystem', 'repairCategory',
+          'problemDescription', 'serviceSpeed', 'status', 'technicianNotes',
+          'estimatedCompletion', 'stageHistory', 'customerUpdates', 'partsRequired',
+          'collectionDetails', 'repairQuote', 'attachmentFileName',
+          'pcName', 'finalTotal', 'buildService', 'deliveryMethod', 'customerTracking',
+          'createdAt', 'updatedAt'
+        ])
+        && isLookupHash(lookupId)
+        && data.lookupHash == lookupId
+        && data.recordType in ['repair', 'pc_order']
+        && data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 40
+        && data.status is string && data.status.size() > 0 && data.status.size() <= 80
+        && (!('customerName' in data) || data.customerName == null || (data.customerName is string && data.customerName.size() <= 120))
+        && (!('problemDescription' in data) || data.problemDescription == null || (data.problemDescription is string && data.problemDescription.size() <= 3000))
+        && (!('technicianNotes' in data) || data.technicianNotes == null || (data.technicianNotes is string && data.technicianNotes.size() <= 2000))
+        && (!('estimatedCompletion' in data) || data.estimatedCompletion == null || (data.estimatedCompletion is string && data.estimatedCompletion.size() <= 80))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
     function isValidProduct(data) {
@@ -51,13 +149,14 @@ service cloud.firestore {
           'imageReviewStatus', 'isBoxPhoto', 'centreComUrlVerified'
         ])
         && data.keys().hasOnly([
-          'productId', 'manufacturer', 'model', 'category', 'retailer',
-          'productUrl', 'priceAUD', 'supplierCostAUD', 'sellingPriceAUD',
+          'productId', 'sku', 'manufacturer', 'brand', 'model', 'category', 'subCategory',
+          'retailer', 'productUrl', 'priceAUD', 'supplierCostAUD', 'sellingPriceAUD',
           'priceLocked', 'productOverridePriceAUD', 'monitoringPaused',
-          'pendingReviewChange', 'currency', 'imageUrl', 'undersideImageUrl',
+          'pendingReviewChange', 'currency', 'gstIncluded', 'imageUrl', 'undersideImageUrl',
           'published', 'imageReviewStatus', 'imageSource', 'isBoxPhoto',
-          'centreComUrlVerified', 'specifications', 'stockStatus', 'status',
-          'lastCheckedAt', 'lastSuccessfulCheckAt', 'priceSource',
+          'centreComUrlVerified', 'specifications', 'description', 'warranty', 'importBatchId',
+          'platform', 'socket', 'ramType', 'formFactor', 'wattage',
+          'stockStatus', 'status', 'lastCheckedAt', 'lastSuccessfulCheckAt', 'priceSource',
           'lastKnownPriceAUD', 'refreshAttempts', 'nextRefreshAt',
           'createdAt', 'updatedAt', 'lastErrorCode'
         ])
@@ -74,7 +173,7 @@ service cloud.firestore {
         && data.imageReviewStatus in ['verified', 'awaiting_verified_photo', 'rejected_box_photo', 'flagged']
         && data.status in ['active', 'stale', 'unavailable', 'price_check_failed', 'needs_review']
         && (!('productUrl' in data) || data.productUrl == '' || isValidCentreComUrl(data.productUrl))
-        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 500))
         && (!('undersideImageUrl' in data) || data.undersideImageUrl == null || (data.undersideImageUrl is string && data.undersideImageUrl.size() <= 500))
         && (!('priceAUD' in data) || data.priceAUD == null || (data.priceAUD is number && data.priceAUD >= 0))
         && (!('supplierCostAUD' in data) || data.supplierCostAUD == null || (data.supplierCostAUD is number && data.supplierCostAUD >= 0))
@@ -82,6 +181,7 @@ service cloud.firestore {
         && (!('productOverridePriceAUD' in data) || data.productOverridePriceAUD == null || (data.productOverridePriceAUD is number && data.productOverridePriceAUD >= 0))
         && (!('priceLocked' in data) || data.priceLocked is bool)
         && (!('monitoringPaused' in data) || data.monitoringPaused is bool)
+        && (!('gstIncluded' in data) || data.gstIncluded is bool)
         && (!data.published || (data.imageReviewStatus == 'verified' && !data.isBoxPhoto && data.centreComUrlVerified));
     }
 
@@ -117,10 +217,19 @@ service cloud.firestore {
 
     function isValidPcOrder(data) {
       return data.keys().hasAll(['id', 'referenceNumber', 'customerName', 'email', 'pcId', 'pcName', 'finalTotal', 'status'])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'customerUid', 'lookupHash', 'customerName', 'email', 'phone',
+          'shippingAddress', 'pcId', 'pcName', 'pcBasePrice', 'components', 'buildService',
+          'subtotalBeforeDelivery', 'deliveryMethod', 'finalTotal', 'paymentMethod', 'paymentStatus',
+          'status', 'stageHistory', 'partsList', 'orderTests', 'notifications',
+          'estimatedCompletionDate', 'customerTracking', 'technicianNotes',
+          'priceSnapshotLockedAt', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.id)
-        && data.referenceNumber is string && data.referenceNumber.size() <= 40
-        && data.customerName is string && data.customerName.size() <= 120
-        && data.email is string && data.email.size() <= 150
+        && data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 40
+        && (!('customerUid' in data) || data.customerUid == null || (data.customerUid is string && data.customerUid.size() <= 128))
+        && data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 120
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 150
         && data.pcId is string && data.pcId.size() <= 128
         && data.pcName is string && data.pcName.size() <= 200
         && data.finalTotal is number && data.finalTotal >= 0
@@ -201,7 +310,79 @@ service cloud.firestore {
         && data.role in ['admin', 'superadmin'];
     }
 
-    // 4. Products Catalogue (Only verified, published, non-box products are public)
+    // 4. Customer Profiles (Self-only read/create/update; zero role escalation)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isVerifiedAdminToken();
+      allow create: if isValidId(uid) && isSignedIn() && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid);
+      allow update: if isValidId(uid) && isSignedIn() && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isVerifiedAdminToken();
+    }
+
+    // 5. Repair Requests (Guest/customer create only as 'Received'; owner + admin reads; admin updates)
+    match /repairs/{repairId} {
+      allow get: if isValidId(repairId) && (isAdmin() || isRecordOwner(existing()));
+      allow list: if isVerifiedAdminToken()
+        || (isSignedIn() && resource.data.customerUid == request.auth.uid)
+        || (isSignedIn() && request.auth.token.email_verified == true && resource.data.email == request.auth.token.email);
+      allow create: if isValidId(repairId)
+        && isValidRepairShape(incoming(), repairId)
+        && (
+          isAdmin() ||
+          (
+            incoming().status == 'Received'
+            && (!('privateAdminNotes' in incoming()) || incoming().privateAdminNotes == '' || incoming().privateAdminNotes == null)
+            && (!('repairQuote' in incoming()) || incoming().repairQuote == null)
+            && (
+              (!isSignedIn() && (!('customerUid' in incoming()) || incoming().customerUid == null)) ||
+              (isSignedIn() && incoming().customerUid == request.auth.uid)
+            )
+          )
+        );
+      allow update: if isValidId(repairId)
+        && isValidRepairShape(incoming(), repairId)
+        && incoming().referenceNumber == existing().referenceNumber
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (
+            isRecordOwner(existing())
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['repairQuote', 'updatedAt'])
+            && existing().repairQuote != null
+            && incoming().repairQuote != null
+            && incoming().repairQuote.amountAUD == existing().repairQuote.amountAUD
+            && incoming().repairQuote.status in ['approved', 'declined']
+          )
+        );
+      allow delete: if isValidId(repairId) && isAdmin();
+    }
+
+    // 6. Privacy-Preserving Guest Tracking Lookup (Keyed by SHA-256(ref:email); zero listing)
+    match /trackingLookup/{lookupHash} {
+      allow get: if isLookupHash(lookupHash);
+      allow list: if false;
+      allow create: if isLookupHash(lookupHash)
+        && isValidTrackingLookupShape(incoming(), lookupHash)
+        && (
+          isAdmin() ||
+          (
+            incoming().status in ['Received', 'Order received']
+            && (!('repairQuote' in incoming()) || incoming().repairQuote == null)
+          )
+        );
+      allow update: if isLookupHash(lookupHash)
+        && isAdmin()
+        && isValidTrackingLookupShape(incoming(), lookupHash)
+        && incoming().referenceNumber == existing().referenceNumber
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isLookupHash(lookupHash) && isAdmin();
+    }
+
+    // 7. Products Catalogue (Only verified, published, non-box products are public)
     match /products/{productId} {
       allow get: if isValidId(productId) && (existing().published == true || isAdmin());
       allow list: if resource.data.published == true || isVerifiedAdminToken();
@@ -211,7 +392,7 @@ service cloud.firestore {
       allow delete: if isValidId(productId) && isAdmin();
     }
 
-    // 5. Price History Audit Logs (Strictly append-only / immutable)
+    // 8. Price History Audit Logs (Strictly append-only / immutable)
     match /priceHistory/{historyId} {
       allow get: if isValidId(historyId) && isAdmin();
       allow list: if isVerifiedAdminToken();
@@ -221,7 +402,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 6. Configurable Assembly Packages
+    // 9. Configurable Assembly Packages
     match /assemblyPackages/{packageId} {
       allow get: if isValidId(packageId);
       allow list: if resource.data.enabled == true || isVerifiedAdminToken();
@@ -229,11 +410,27 @@ service cloud.firestore {
       allow delete: if isValidId(packageId) && isAdmin();
     }
 
-    // 7. PC Orders & Nested Parts / Tests / Notifications (Strict PII Isolation)
+    // 10. PC Orders & Nested Parts / Tests / Notifications (Owner & Admin Access; Strict Isolation)
     match /pcOrders/{orderId} {
-      allow get: if isValidId(orderId) && isAdmin();
-      allow list: if isVerifiedAdminToken();
-      allow create, update: if isValidId(orderId) && isAdmin() && isValidPcOrder(incoming());
+      allow get: if isValidId(orderId) && (isAdmin() || isRecordOwner(existing()));
+      allow list: if isVerifiedAdminToken()
+        || (isSignedIn() && resource.data.customerUid == request.auth.uid)
+        || (isSignedIn() && request.auth.token.email_verified == true && resource.data.email == request.auth.token.email);
+      allow create: if isValidId(orderId) && isValidPcOrder(incoming())
+        && incoming().id == orderId
+        && (
+          isAdmin() ||
+          (
+            incoming().status == 'Order received'
+            && (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'Pending')
+            && (
+              (!isSignedIn() && (!('customerUid' in incoming()) || incoming().customerUid == null)) ||
+              (isSignedIn() && incoming().customerUid == request.auth.uid)
+            )
+          )
+        );
+      allow update: if isValidId(orderId) && isAdmin() && isValidPcOrder(incoming())
+        && incoming().referenceNumber == existing().referenceNumber;
       allow delete: if isValidId(orderId) && isAdmin();
 
       match /parts/{partId} {
@@ -270,7 +467,7 @@ service cloud.firestore {
       }
     }
 
-    // 8. Customer Cheaper Price Requests (Public creates pending only; admin reviews)
+    // 11. Customer Cheaper Price Requests (Public creates pending only; admin reviews)
     match /cheaperPriceRequests/{requestId} {
       allow create: if isValidId(requestId)
         && isValidCheaperPriceSubmission(incoming())
@@ -281,7 +478,7 @@ service cloud.firestore {
       allow list: if isVerifiedAdminToken();
     }
 
-    // 9. Admin Accounts (Owner token only for writes; zero self-escalation)
+    // 12. Admin Accounts (Owner token only for writes; zero self-escalation)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isAdmin();
       allow create, update: if isValidId(adminId) && isVerifiedAdminToken() && isValidAdminDoc(incoming(), adminId);

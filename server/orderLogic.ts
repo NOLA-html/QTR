@@ -165,6 +165,7 @@ export function buildCustomerSafeRepairDto(
         }))
       : [],
     collectionDetails: repair.collectionDetails || null,
+    estimatedCompletion: repair.estimatedCompletion || null,
     hasAttachment: Boolean(repair.attachment),
     attachmentFileName: isVerified ? repair.attachment?.fileName || null : null,
     createdAt: repair.createdAt,
