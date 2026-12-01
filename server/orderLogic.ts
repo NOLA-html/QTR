@@ -115,18 +115,19 @@ export function validateRepairAttachment(raw: any): {
 
 export function buildCustomerSafeRepairDto(
   repair: any,
-  options: { accessVia: 'email_verified' | 'token' } = { accessVia: 'email_verified' }
+  options: { accessVia: 'email_verified' | 'token' | 'reference_only' } = { accessVia: 'email_verified' }
 ) {
   const status = normalizeRepairStage(repair.status);
+  const isVerified = options.accessVia === 'email_verified';
   const base: Record<string, any> = {
     id: repair.id,
     referenceNumber: repair.referenceNumber,
-    customerName: options.accessVia === 'email_verified' ? repair.customerName : undefined,
+    customerName: isVerified ? repair.customerName : undefined,
     deviceType: repair.deviceType,
     manufacturerAndModel: repair.manufacturerAndModel,
     operatingSystem: repair.operatingSystem,
     repairCategory: repair.repairCategory,
-    problemDescription: options.accessVia === 'email_verified' ? repair.problemDescription : undefined,
+    problemDescription: isVerified ? repair.problemDescription : undefined,
     preferredContactMethod: repair.preferredContactMethod || 'Email',
     serviceSpeed: repair.serviceSpeed,
     expressFee: repair.expressFee,
@@ -165,13 +166,12 @@ export function buildCustomerSafeRepairDto(
       : [],
     collectionDetails: repair.collectionDetails || null,
     hasAttachment: Boolean(repair.attachment),
-    attachmentFileName: repair.attachment?.fileName || null,
+    attachmentFileName: isVerified ? repair.attachment?.fileName || null : null,
     createdAt: repair.createdAt,
     updatedAt: repair.updatedAt
   };
-  if (options.accessVia === 'email_verified') {
+  if (isVerified) {
     base.email = repair.email;
-    base.trackingToken = repair.trackingToken;
   }
   return base;
 }

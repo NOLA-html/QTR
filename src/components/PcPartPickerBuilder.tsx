@@ -21,7 +21,12 @@ import {
   Bookmark,
   Download,
   FolderOpen,
-  Wand2
+  Wand2,
+  Plus,
+  Minus,
+  Copy,
+  Pencil,
+  Zap
 } from 'lucide-react';
 import {
   BuilderPart,
@@ -30,6 +35,11 @@ import {
   isPublishedVerifiedPart,
   isVerifiedNonPlaceholderImage
 } from '../data/builderCatalog.ts';
+import {
+  BUILD_TEMPLATES,
+  BuildTemplateDefinition,
+  resolveBuildTemplate
+} from '../data/buildTemplates.ts';
 import {
   evaluateBuildCompatibility,
   CompatibilityReport,
@@ -46,7 +56,10 @@ import { CustomerSuppliedMotherboardModal } from './CustomerSuppliedMotherboardM
 import { CustomerSuppliedDisclosureModal } from './CustomerSuppliedDisclosureModal.tsx';
 import { CheaperPriceCheckerModal } from './CheaperPriceCheckerModal.tsx';
 import { PriceChangeModal, PriceDifferenceItem } from './PriceChangeModal.tsx';
-import { PeripheralsWarningModal } from './PeripheralsWarningModal.tsx';
+import {
+  PeripheralsWarningModal,
+  isPeripheralsAcknowledged
+} from './PeripheralsWarningModal.tsx';
 import {
   formatAud,
   CustomPcProduct,
@@ -54,6 +67,12 @@ import {
 } from '../utils/pricing.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
 import { useCart } from '../context/CartContext.tsx';
+import {
+  computeBuildCostBreakdown,
+  evaluateSavedBuildDrift,
+  filterStepPartsByCompatibility,
+  type SavedBuildDriftReport
+} from '../utils/savedBuildUtils.ts';
 
 interface PcPartPickerBuilderProps {
   onNavigateToCheckout?: () => void;
@@ -63,11 +82,20 @@ interface PcPartPickerBuilderProps {
 const BUILDER_STORAGE_KEY = 'qtr_builder_draft_v2';
 const SAVED_BUILDS_STORAGE_KEY = 'qtr_saved_builds_v1';
 
+interface FanSelectionItem {
+  part: BuilderPart;
+  quantity: number;
+}
+
 interface SavedBuildEntry {
   id: string;
   name: string;
   platform: 'AMD' | 'Intel' | null;
   partIds: Record<string, string>;
+  partPrices?: Record<string, number>;
+  extraStorageIds?: string[];
+  fanItems?: Array<{ id: string; quantity: number }>;
+  assemblyPackageId?: string;
   totalAud: number;
   savedAt: string;
 }
@@ -152,6 +180,28 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     return {};
   });
 
+  const [extraStorage, setExtraStorage] = useState<BuilderPart[]>(() => {
+    try {
+      const saved = localStorage.getItem(BUILDER_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.extraStorage)) return parsed.extraStorage;
+      }
+    } catch {}
+    return [];
+  });
+
+  const [selectedFans, setSelectedFans] = useState<FanSelectionItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(BUILDER_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.selectedFans)) return parsed.selectedFans;
+      }
+    } catch {}
+    return [];
+  });
+
   const enabledPackages = useMemo(
     () => assemblyPackages.filter((pkg) => pkg.enabled !== false),
     [assemblyPackages]
@@ -163,10 +213,16 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     try {
       localStorage.setItem(
         BUILDER_STORAGE_KEY,
-        JSON.stringify({ platform, selectedParts, customerSuppliedParts })
+        JSON.stringify({
+          platform,
+          selectedParts,
+          customerSuppliedParts,
+          extraStorage,
+          selectedFans
+        })
       );
     } catch {}
-  }, [platform, selectedParts, customerSuppliedParts]);
+  }, [platform, selectedParts, customerSuppliedParts, extraStorage, selectedFans]);
 
   // Filters & search in center pane
   const [searchQuery, setSearchQuery] = useState('');
@@ -174,6 +230,8 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   const [priceSort, setPriceSort] = useState<'asc' | 'desc'>('asc');
   const [priceRange, setPriceRange] = useState<'all' | 'under250' | '250to600' | 'over600'>('all');
   const [attributeFilter, setAttributeFilter] = useState<string>('All');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<string>('All');
+  const [showIncompatibleParts, setShowIncompatibleParts] = useState<boolean>(false);
 
   // AI Build Assistant & Saved Builds state
   const [aiAssistOpen, setAiAssistOpen] = useState(false);
@@ -196,6 +254,10 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [saveBuildName, setSaveBuildName] = useState('');
   const [savedBuildsOpen, setSavedBuildsOpen] = useState(false);
+  const [savedBuildDriftNotice, setSavedBuildDriftNotice] = useState<string | null>(null);
+  const [savedBuildDriftReport, setSavedBuildDriftReport] = useState<SavedBuildDriftReport | null>(null);
+  const [editingSavedId, setEditingSavedId] = useState<string | null>(null);
+  const [editingSavedName, setEditingSavedName] = useState('');
   const [pendingSharedBuildParam, setPendingSharedBuildParam] = useState<string | null>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -214,7 +276,11 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   const [showSuppliedDisclosureModal, setShowSuppliedDisclosureModal] = useState(false);
   const [hasAgreedSuppliedDisclosure, setHasAgreedSuppliedDisclosure] = useState(false);
   const [pendingActionAfterDisclosure, setPendingActionAfterDisclosure] = useState<'cart' | 'checkout' | null>(null);
-  const [showPeripheralsModal, setShowPeripheralsModal] = useState(false);
+  const [showPeripheralsModal, setShowPeripheralsModal] = useState(() => !isPeripheralsAcknowledged());
+  const [peripheralsTriggerMode, setPeripheralsTriggerMode] = useState<'entry' | 'checkout'>(() =>
+    isPeripheralsAcknowledged() ? 'checkout' : 'entry'
+  );
+  const [compatBlockNotice, setCompatBlockNotice] = useState<string | null>(null);
 
   const [isPriceCheckerOpen, setIsPriceCheckerOpen] = useState(false);
   const [priceCheckerInitialPart, setPriceCheckerInitialPart] = useState<BuilderPart | null>(null);
@@ -337,6 +403,21 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
             setPlatform(nextParts.cpu.platform);
           }
         }
+        if (Array.isArray(payload.extraStorageIds)) {
+          const nextExtra = payload.extraStorageIds
+            .map((id: string) => partMap.get(String(id)))
+            .filter(Boolean) as BuilderPart[];
+          setExtraStorage(nextExtra);
+        }
+        if (Array.isArray(payload.fanItems)) {
+          const nextFans = payload.fanItems
+            .map((f: any) => {
+              const p = partMap.get(String(f.id));
+              return p ? { part: p, quantity: Math.max(1, Math.min(8, Number(f.quantity || 1))) } : null;
+            })
+            .filter(Boolean) as FanSelectionItem[];
+          setSelectedFans(nextFans);
+        }
       }
     } catch {
       // Ignore malformed share tokens cleanly
@@ -352,6 +433,8 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     setSelectedBrand('All');
     setPriceRange('all');
     setAttributeFilter('All');
+    setSubCategoryFilter('All');
+    setShowIncompatibleParts(false);
   };
 
   // Platform switching with compatibility check
@@ -386,15 +469,23 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     setPendingPlatformSwitch(null);
   };
 
-  // Deterministic hardware compatibility engine (socket, DDR, clearance, radiator, storage, PSU headroom)
+  // Deterministic hardware compatibility engine (socket, DDR, clearance, radiator, multi-storage, multi-fans, PSU headroom)
   const compatibilityReport = useMemo<CompatibilityReport>(() => {
     const suppliedCategories = Object.entries(customerSuppliedParts)
       .filter(([, data]) => Boolean(data))
       .map(([cat]) => cat);
     return evaluateBuildCompatibility(selectedParts, mergedCatalogParts, {
-      suppliedCategories
+      suppliedCategories,
+      extraStorage,
+      fans: selectedFans
     });
-  }, [selectedParts, mergedCatalogParts, customerSuppliedParts]);
+  }, [selectedParts, mergedCatalogParts, customerSuppliedParts, extraStorage, selectedFans]);
+
+  useEffect(() => {
+    if (compatibilityReport.status !== 'RED' && compatBlockNotice) {
+      setCompatBlockNotice(null);
+    }
+  }, [compatibilityReport.status, compatBlockNotice]);
 
   const runAiCompatibilityCheck = async (silent = false) => {
     if (!compatibilityReport.hasAnyComponent) return;
@@ -453,21 +544,26 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     }));
   };
 
-  const partsSubtotal = useMemo(() => {
-    return Object.entries(selectedParts).reduce((sum, [cat, part]) => {
-      if (!part) return sum;
-      if (customerSuppliedParts[cat as BuilderPart['category']]) return sum;
-      return sum + part.price;
-    }, 0);
-  }, [selectedParts, customerSuppliedParts]);
-
   const selectedAssemblyPackage = useMemo(
     () => resolveAssemblyPackage(selectedBuildService, enabledPackages.length > 0 ? enabledPackages : assemblyPackages),
     [selectedBuildService, enabledPackages, assemblyPackages]
   );
 
-  const assemblyFee = selectedAssemblyPackage.price;
-  const grandTotal = partsSubtotal + assemblyFee;
+  const costBreakdown = useMemo(
+    () =>
+      computeBuildCostBreakdown(
+        selectedParts,
+        customerSuppliedParts,
+        extraStorage,
+        selectedFans,
+        selectedAssemblyPackage.price
+      ),
+    [selectedParts, customerSuppliedParts, extraStorage, selectedFans, selectedAssemblyPackage.price]
+  );
+
+  const partsSubtotal = costBreakdown.partsSubtotal;
+  const assemblyFee = costBreakdown.assemblyFee;
+  const grandTotal = costBreakdown.grandTotal;
 
   const requiredCategories = STEP_LIST.filter((s) => !s.optional);
   const missingRequiredLabels = requiredCategories
@@ -592,37 +688,67 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     return partCat === stepCat;
   };
 
-  // Strict published-only parts list for active category
-  const activeParts = useMemo(() => {
-    if (activeCategory === 'cpu' && !platform) return [];
+  const subCategoryOptions = useMemo(() => {
+    if (activeCategory === 'storage') {
+      return ['All', 'NVMe M.2', '2.5" SATA'];
+    }
+    if (activeCategory === 'cooler') {
+      return ['All', 'Single-Tower Air', 'Dual-Tower Air', 'Liquid / AIO'];
+    }
+    if (activeCategory === 'peripherals') {
+      return ['All', 'Monitors', 'Keyboards & Combos', 'Mice', 'Headsets & Audio', 'Controllers & Mats'];
+    }
+    if (activeCategory === 'accessories') {
+      return ['All', 'Thermal Paste', 'RGB & Cables', 'Other Accessories'];
+    }
+    return [];
+  }, [activeCategory]);
 
-    let list = mergedCatalogParts.filter(
+  // Strict published-only parts list for active category + compatibility toggle metadata
+  const activePartsFilter = useMemo(() => {
+    if (activeCategory === 'cpu' && !platform) {
+      return { visibleParts: [] as BuilderPart[], hiddenIncompatibleCount: 0, incompatibleReasons: {} as Record<string, string> };
+    }
+
+    const baseCategoryPool = mergedCatalogParts.filter(
       (p) => matchesActiveStepCategory(p.category, activeCategory) && isPublishedVerifiedPart(p)
     );
 
-    if (activeCategory === 'cpu' && platform) {
-      list = list.filter((p) => p.platform === platform || p.platform === 'Both');
-    } else if (activeCategory === 'motherboard') {
-      if (selectedParts.cpu?.socket) {
-        list = list.filter((p) => p.socket === selectedParts.cpu!.socket);
-      } else if (platform) {
-        list = list.filter((p) => p.platform === platform || p.platform === 'Both');
-      }
-    }
+    const compatFiltered = filterStepPartsByCompatibility(
+      baseCategoryPool,
+      activeCategory,
+      platform,
+      selectedParts,
+      showIncompatibleParts
+    );
 
-    if (activeCategory === 'ram' && selectedParts.motherboard?.ramType) {
-      list = list.filter((p) => p.ramType === selectedParts.motherboard!.ramType);
-    }
-    if (activeCategory === 'case' && selectedParts.motherboard?.formFactor) {
-      list = list.filter((p) => p.supportedFormFactors?.includes(selectedParts.motherboard!.formFactor!));
-    }
-    if (activeCategory === 'gpu' && selectedParts.case?.maxGpuLengthMm) {
-      list = list.filter((p) => !p.gpuLengthMm || p.gpuLengthMm <= selectedParts.case!.maxGpuLengthMm!);
-    }
-    if (activeCategory === 'cooler' && selectedParts.case?.maxCoolerHeightMm) {
+    let list = compatFiltered.visibleParts;
+
+    if (subCategoryFilter !== 'All') {
       list = list.filter((p) => {
-        if (p.coolerType === 'air' && p.coolerHeightMm) {
-          return p.coolerHeightMm <= selectedParts.case!.maxCoolerHeightMm!;
+        const hay = `${p.category} ${p.storageType || ''} ${p.coolerType || ''} ${p.name} ${Object.values(p.specs || {}).join(' ')}`.toLowerCase();
+        if (activeCategory === 'storage') {
+          if (subCategoryFilter === 'NVMe M.2') return hay.includes('nvme') || hay.includes('m.2');
+          if (subCategoryFilter === '2.5" SATA') return hay.includes('sata') || hay.includes('2.5');
+        }
+        if (activeCategory === 'cooler') {
+          if (subCategoryFilter === 'Single-Tower Air') return hay.includes('single') || (p.coolerType === 'air' && !hay.includes('dual'));
+          if (subCategoryFilter === 'Dual-Tower Air') return hay.includes('dual');
+          if (subCategoryFilter === 'Liquid / AIO') return p.coolerType === 'aio_240' || p.coolerType === 'aio_360' || hay.includes('liquid') || hay.includes('aio');
+        }
+        if (activeCategory === 'peripherals') {
+          if (subCategoryFilter === 'Monitors') return p.category === 'monitor' || hay.includes('monitor');
+          if (subCategoryFilter === 'Keyboards & Combos') return p.category === 'keyboard' || hay.includes('keyboard');
+          if (subCategoryFilter === 'Mice') return p.category === 'mouse' || (hay.includes('mouse') && !hay.includes('mousepad'));
+          if (subCategoryFilter === 'Headsets & Audio')
+            return p.category === 'headset' || p.category === 'microphone' || p.category === 'speakers' || hay.includes('headset') || hay.includes('speaker') || hay.includes('microphone');
+          if (subCategoryFilter === 'Controllers & Mats')
+            return p.category === 'controller' || p.category === 'mousepad' || hay.includes('controller') || hay.includes('mousepad');
+        }
+        if (activeCategory === 'accessories') {
+          if (subCategoryFilter === 'Thermal Paste') return p.category === 'thermal_paste' || hay.includes('thermal') || hay.includes('paste');
+          if (subCategoryFilter === 'RGB & Cables') return p.category === 'rgb_accessory' || hay.includes('rgb') || hay.includes('cable');
+          if (subCategoryFilter === 'Other Accessories') return p.category === 'accessories';
         }
         return true;
       });
@@ -676,8 +802,26 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     }
 
     list = [...list].sort((a, b) => (priceSort === 'asc' ? a.price - b.price : b.price - a.price));
-    return list;
-  }, [activeCategory, platform, selectedParts, searchQuery, selectedBrand, priceRange, attributeFilter, priceSort, mergedCatalogParts]);
+    return {
+      visibleParts: list,
+      hiddenIncompatibleCount: compatFiltered.hiddenIncompatibleCount,
+      incompatibleReasons: compatFiltered.incompatibleReasons
+    };
+  }, [
+    activeCategory,
+    platform,
+    selectedParts,
+    showIncompatibleParts,
+    subCategoryFilter,
+    searchQuery,
+    selectedBrand,
+    priceRange,
+    attributeFilter,
+    priceSort,
+    mergedCatalogParts
+  ]);
+
+  const activeParts = activePartsFilter.visibleParts;
 
   const availableAttributeOptions = useMemo(() => {
     if (activeCategory === 'cpu') return ['AM4', 'AM5', 'LGA1700', 'LGA1851'];
@@ -703,6 +847,16 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
         return next;
       });
     }
+    if (part.category === 'fans') {
+      setSelectedFans((prev) => {
+        const existing = prev.find((f) => f.part.id === part.id);
+        if (existing) {
+          return prev.map((f) => (f.part.id === part.id ? { ...f, quantity: Math.min(8, f.quantity + 1) } : f));
+        }
+        return [...prev, { part, quantity: 1 }];
+      });
+      return;
+    }
     setSelectedParts((prev) => ({
       ...prev,
       [part.category]: part
@@ -718,7 +872,26 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     }
   };
 
+  const handleAddSecondaryStorage = (part: BuilderPart) => {
+    setExtraStorage((prev) => [...prev, part]);
+  };
+
+  const handleRemoveSecondaryStorage = (index: number) => {
+    setExtraStorage((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleUpdateFanQty = (partId: string, delta: number) => {
+    setSelectedFans((prev) =>
+      prev
+        .map((f) => (f.part.id === partId ? { ...f, quantity: f.quantity + delta } : f))
+        .filter((f) => f.quantity > 0)
+    );
+  };
+
   const handleRemovePart = (category: BuilderPart['category']) => {
+    if (category === 'fans') {
+      setSelectedFans([]);
+    }
     if (customerSuppliedParts[category]) {
       handleRemoveSuppliedPart(category);
       return;
@@ -758,21 +931,39 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       badge: `${platform || 'AMD'} CUSTOM BUILD`,
       description: `Custom PC configured part by part on ${platform || 'AMD'} with verified compatibility checks.`,
       targetAudience: 'Configured in the QTR Custom PC Builder.',
-      components: Object.entries(selectedParts)
-        .filter(([_, part]) => Boolean(part))
-        .map(([cat, part]) => ({
-          name: part!.name,
-          category: cat.toUpperCase(),
-          partId: part!.id,
-          isCustomerSupplied: Boolean(customerSuppliedParts[cat as BuilderPart['category']]),
-          price: customerSuppliedParts[cat as BuilderPart['category']] ? 0 : part!.price
+      components: [
+        ...Object.entries(selectedParts)
+          .filter(([_, part]) => Boolean(part))
+          .map(([cat, part]) => ({
+            name: part!.name,
+            category: cat.toUpperCase(),
+            partId: part!.id,
+            isCustomerSupplied: Boolean(customerSuppliedParts[cat as BuilderPart['category']]),
+            price: customerSuppliedParts[cat as BuilderPart['category']] ? 0 : part!.price
+          })),
+        ...extraStorage.map((drive, idx) => ({
+          name: `${drive.name} (Additional Drive ${idx + 2})`,
+          category: 'STORAGE',
+          partId: drive.id,
+          isCustomerSupplied: false,
+          price: drive.price
         })),
+        ...selectedFans.map((fan) => ({
+          name: fan.quantity > 1 ? `${fan.part.name} (x${fan.quantity})` : fan.part.name,
+          category: 'FANS',
+          partId: fan.part.id,
+          isCustomerSupplied: false,
+          price: fan.part.price * fan.quantity
+        }))
+      ],
       specsSummary: {
         cpu: selectedParts.cpu ? selectedParts.cpu.name : 'Not selected',
         gpu: selectedParts.gpu ? selectedParts.gpu.name : 'Not selected',
         ram: selectedParts.ram ? selectedParts.ram.name : 'Not selected',
         motherboard: selectedParts.motherboard ? selectedParts.motherboard.name : 'Not selected',
-        storage: selectedParts.storage ? selectedParts.storage.name : 'Not selected',
+        storage:
+          [selectedParts.storage?.name, ...extraStorage.map((d) => d.name)].filter(Boolean).join(' + ') ||
+          'Not selected',
         cooler: selectedParts.cooler ? selectedParts.cooler.name : 'Not selected',
         case: selectedParts.case ? selectedParts.case.name : 'Not selected',
         psu: selectedParts.psu ? selectedParts.psu.name : 'Not selected',
@@ -780,7 +971,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       },
       features: [
         ...(suppliedPartsList.length > 0 ? [`Customer-supplied: ${suppliedPartsList.map((p) => p.name).join(', ')}`] : []),
-        'Labour and delivery calculated at checkout'
+        'Assembly tier and delivery calculated at checkout'
       ]
     };
 
@@ -797,12 +988,16 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   };
 
   const checkPricesBeforeAction = async (action: 'cart' | 'checkout') => {
-    const purchasedParts = Object.entries(selectedParts)
-      .filter(([cat, part]) => Boolean(part) && !customerSuppliedParts[cat as BuilderPart['category']])
-      .map(([_, part]) => ({
-        id: part!.id,
-        price: part!.price
-      }));
+    const purchasedParts = [
+      ...Object.entries(selectedParts)
+        .filter(([cat, part]) => Boolean(part) && !customerSuppliedParts[cat as BuilderPart['category']])
+        .map(([_, part]) => ({
+          id: part!.id,
+          price: part!.price
+        })),
+      ...extraStorage.map((d) => ({ id: d.id, price: d.price })),
+      ...selectedFans.map((f) => ({ id: f.part.id, price: f.part.price }))
+    ];
 
     if (purchasedParts.length > 0) {
       try {
@@ -826,6 +1021,9 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
 
   const proceedAfterPeripheralsWarning = () => {
     setShowPeripheralsModal(false);
+    if (peripheralsTriggerMode === 'entry') {
+      return;
+    }
     if (suppliedPartsList.length > 0 && !hasAgreedSuppliedDisclosure) {
       setPendingActionAfterDisclosure('checkout');
       setShowSuppliedDisclosureModal(true);
@@ -835,7 +1033,51 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   };
 
   const handleAddBuildToCart = () => {
+    if (compatibilityReport.status === 'RED') {
+      const conflictCount = compatibilityReport.checks.filter((c) => c.status === 'fail').length;
+      setCompatBlockNotice(
+        `Resolve ${conflictCount || 1} incompatible component conflict(s) above before adding this build to cart.`
+      );
+      const panel = document.querySelector('[data-testid="compatibility-status-panel"]');
+      panel?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    setCompatBlockNotice(null);
+    if (isPeripheralsAcknowledged()) {
+      setPeripheralsTriggerMode('checkout');
+      if (suppliedPartsList.length > 0 && !hasAgreedSuppliedDisclosure) {
+        setPendingActionAfterDisclosure('checkout');
+        setShowSuppliedDisclosureModal(true);
+        return;
+      }
+      checkPricesBeforeAction('checkout');
+      return;
+    }
+    setPeripheralsTriggerMode('checkout');
     setShowPeripheralsModal(true);
+  };
+
+  const handleApplyBuildTemplate = (tpl: BuildTemplateDefinition) => {
+    const resolved = resolveBuildTemplate(tpl, mergedCatalogParts);
+    setCustomerSuppliedParts({});
+    setExtraStorage([]);
+    setSelectedFans([]);
+    setSelectedParts(resolved.selectedParts);
+    setPlatform(resolved.platform);
+    setCompatBlockNotice(null);
+    setSavedBuildDriftReport(null);
+    if (resolved.unavailableCategories.length > 0 || resolved.lowStockCategories.length > 0) {
+      const notes: string[] = [];
+      if (resolved.unavailableCategories.length > 0) {
+        notes.push(`unavailable slots: ${resolved.unavailableCategories.join(', ')}`);
+      }
+      if (resolved.lowStockCategories.length > 0) {
+        notes.push(`low/special-order stock: ${resolved.lowStockCategories.join(', ')}`);
+      }
+      setSavedBuildDriftNotice(`Template "${tpl.name}" loaded (${notes.join('; ')}).`);
+    } else {
+      setSavedBuildDriftNotice(null);
+    }
   };
 
   const handleConfirmPriceChange = () => {
@@ -916,24 +1158,33 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     e.preventDefault();
     const label = saveBuildName.trim() || `Custom ${platform || 'PC'} Build`;
     const partIds: Record<string, string> = {};
+    const partPrices: Record<string, number> = {};
     Object.entries(selectedParts).forEach(([cat, p]) => {
-      if (p?.id) partIds[cat] = p.id;
+      if (p?.id) {
+        partIds[cat] = p.id;
+        partPrices[p.id] = p.price;
+      }
     });
     const entry: SavedBuildEntry = {
       id: `bld-${Date.now()}`,
       name: label,
       platform,
       partIds,
+      partPrices,
+      extraStorageIds: extraStorage.map((d) => d.id),
+      fanItems: selectedFans.map((f) => ({ id: f.part.id, quantity: f.quantity })),
+      assemblyPackageId: selectedAssemblyPackage.id,
       totalAud: grandTotal,
       savedAt: new Date().toISOString()
     };
-    const next = [entry, ...savedBuilds].slice(0, 12);
+    const next = [entry, ...savedBuilds].slice(0, 15);
     setSavedBuilds(next);
     try {
       localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
     } catch {}
     setSaveBuildName('');
     setSaveModalOpen(false);
+    setSavedBuildsOpen(true);
   };
 
   const handleLoadSavedBuild = (entry: SavedBuildEntry) => {
@@ -943,10 +1194,88 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       const found = partMap.get(id);
       if (found) restored[cat as BuilderPart['category']] = found;
     });
+    const restoredExtra = (entry.extraStorageIds || [])
+      .map((id) => partMap.get(id))
+      .filter(Boolean) as BuilderPart[];
+    const restoredFans = (entry.fanItems || [])
+      .map((f) => {
+        const p = partMap.get(f.id);
+        return p ? { part: p, quantity: Math.max(1, Number(f.quantity || 1)) } : null;
+      })
+      .filter(Boolean) as FanSelectionItem[];
+
+    if (entry.assemblyPackageId) {
+      setSelectedBuildService(entry.assemblyPackageId);
+    }
+
+    const drift = evaluateSavedBuildDrift(entry, mergedCatalogParts, assemblyFee);
+    setSavedBuildDriftReport(drift.hasDrift ? drift : null);
+    setSavedBuildDriftNotice(drift.summaryText);
+
     setCustomerSuppliedParts({});
     setSelectedParts(restored);
+    setExtraStorage(restoredExtra);
+    setSelectedFans(restoredFans);
     if (entry.platform) setPlatform(entry.platform);
     setSavedBuildsOpen(false);
+  };
+
+  const handleDuplicateSavedBuild = (entry: SavedBuildEntry) => {
+    const copy: SavedBuildEntry = {
+      ...entry,
+      id: `bld-${Date.now()}-copy`,
+      name: `${entry.name} (Copy)`,
+      savedAt: new Date().toISOString()
+    };
+    const next = [copy, ...savedBuilds].slice(0, 15);
+    setSavedBuilds(next);
+    try {
+      localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  };
+
+  const handleRenameSavedBuild = (id: string) => {
+    const trimmed = editingSavedName.trim();
+    if (!trimmed) return;
+    const next = savedBuilds.map((b) => (b.id === id ? { ...b, name: trimmed, savedAt: new Date().toISOString() } : b));
+    setSavedBuilds(next);
+    try {
+      localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    setEditingSavedId(null);
+    setEditingSavedName('');
+  };
+
+  const handleUpdateSavedBuildParts = (id: string) => {
+    const partIds: Record<string, string> = {};
+    const partPrices: Record<string, number> = {};
+    Object.entries(selectedParts).forEach(([cat, p]) => {
+      if (p?.id) {
+        partIds[cat] = p.id;
+        partPrices[p.id] = p.price;
+      }
+    });
+    const next = savedBuilds.map((b) =>
+      b.id === id
+        ? {
+            ...b,
+            platform,
+            partIds,
+            partPrices,
+            extraStorageIds: extraStorage.map((d) => d.id),
+            fanItems: selectedFans.map((f) => ({ id: f.part.id, quantity: f.quantity })),
+            assemblyPackageId: selectedAssemblyPackage.id,
+            totalAud: grandTotal,
+            savedAt: new Date().toISOString()
+          }
+        : b
+    );
+    setSavedBuilds(next);
+    try {
+      localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    setSavedBuildDriftReport(null);
+    setSavedBuildDriftNotice('Updated saved build with your active component selections.');
   };
 
   const handleDeleteSavedBuild = (id: string) => {
@@ -969,16 +1298,35 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       },
       partsSubtotalAUD: partsSubtotal,
       totalAUD: grandTotal,
-      parts: Object.entries(selectedParts)
-        .filter(([, part]) => Boolean(part))
-        .map(([category, part]) => ({
-          category,
-          id: part!.id,
-          name: part!.name,
-          brand: part!.brand,
-          priceAUD: customerSuppliedParts[category as BuilderPart['category']] ? 0 : part!.price,
-          customerSupplied: Boolean(customerSuppliedParts[category as BuilderPart['category']])
+      parts: [
+        ...Object.entries(selectedParts)
+          .filter(([, part]) => Boolean(part))
+          .map(([category, part]) => ({
+            category,
+            id: part!.id,
+            name: part!.name,
+            brand: part!.brand,
+            priceAUD: customerSuppliedParts[category as BuilderPart['category']] ? 0 : part!.price,
+            customerSupplied: Boolean(customerSuppliedParts[category as BuilderPart['category']])
+          })),
+        ...extraStorage.map((d) => ({
+          category: 'storage',
+          id: d.id,
+          name: d.name,
+          brand: d.brand,
+          priceAUD: d.price,
+          customerSupplied: false
+        })),
+        ...selectedFans.map((f) => ({
+          category: 'fans',
+          id: f.part.id,
+          name: `${f.part.name} (x${f.quantity})`,
+          brand: f.part.brand,
+          quantity: f.quantity,
+          priceAUD: f.part.price * f.quantity,
+          customerSupplied: false
         }))
+      ]
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -994,15 +1342,23 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     Object.entries(selectedParts).forEach(([cat, part]) => {
       if (part?.id) partIds[cat] = part.id;
     });
+    const extraStorageIds = extraStorage.map((d) => d.id);
+    const fanItems = selectedFans.map((f) => ({ id: f.part.id, quantity: f.quantity }));
     let shareUrl = window.location.origin + '/builder';
     try {
-      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ platform, partIds }))));
+      const encoded = btoa(
+        unescape(encodeURIComponent(JSON.stringify({ platform, partIds, extraStorageIds, fanItems })))
+      );
       shareUrl = `${window.location.origin}/builder?build=${encodeURIComponent(encoded)}`;
     } catch {}
 
-    const lines = Object.entries(selectedParts)
-      .filter(([_, part]) => Boolean(part))
-      .map(([cat, part]) => `${cat.toUpperCase()}: ${part!.name} — ${formatAud(part!.price)}`);
+    const lines = [
+      ...Object.entries(selectedParts)
+        .filter(([_, part]) => Boolean(part))
+        .map(([cat, part]) => `${cat.toUpperCase()}: ${part!.name} — ${formatAud(part!.price)}`),
+      ...extraStorage.map((d, idx) => `STORAGE #${idx + 2}: ${d.name} — ${formatAud(d.price)}`),
+      ...selectedFans.map((f) => `FANS (x${f.quantity}): ${f.part.name} — ${formatAud(f.part.price * f.quantity)}`)
+    ];
     lines.push(`\nSubtotal: ${formatAud(partsSubtotal)}`);
     lines.push(`Assembly & testing: ${formatAud(assemblyFee)}`);
     lines.push(`Total: ${formatAud(grandTotal)} AUD`);
@@ -1019,24 +1375,49 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     <div className="qtr-wrap py-10 sm:py-12">
       <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
         {/* Left + Center Builder Workspace */}
-        <div className="flex flex-col gap-6 lg:flex-row">
+        <div className="min-w-0 flex flex-col gap-6 lg:flex-row">
           {/* LEFT: 11-step Parts Sidebar */}
-          <div className="lg:w-[236px] lg:shrink-0">
+          <div className="min-w-0 lg:w-[236px] lg:shrink-0">
             <nav aria-label="Build categories" className="rounded-md border border-slate-200 bg-white">
-              <div className="border-b border-slate-200 px-4 py-3">
-                <p className="qtr-label text-slate-500">Parts</p>
+              <div className="border-b border-slate-200 px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="qtr-label text-slate-500">Parts</p>
+                  <span className="font-mono text-[11px] font-bold text-navy">
+                    {costBreakdown.coreCountSelected}/{costBreakdown.coreTotalCount} core
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-label="Core components progress">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      costBreakdown.coreCountSelected === costBreakdown.coreTotalCount
+                        ? 'bg-emerald-500'
+                        : 'bg-brand-blue'
+                    }`}
+                    style={{
+                      width: `${Math.round((costBreakdown.coreCountSelected / costBreakdown.coreTotalCount) * 100)}%`
+                    }}
+                  />
+                </div>
               </div>
               <ul className="divide-y divide-slate-100">
                 {STEP_LIST.map((step, idx) => {
                   const isActive = activeCategory === step.category;
                   const picked =
-                    selectedParts[step.category] ||
-                    (step.category === 'accessories'
-                      ? ACCESSORY_CATEGORY_GROUP.map((c) => selectedParts[c]).find(Boolean)
-                      : step.category === 'peripherals'
-                      ? PERIPHERAL_CATEGORY_GROUP.map((c) => selectedParts[c]).find(Boolean)
-                      : undefined);
+                    step.category === 'fans'
+                      ? selectedFans[0]?.part
+                      : selectedParts[step.category] ||
+                        (step.category === 'accessories'
+                          ? ACCESSORY_CATEGORY_GROUP.map((c) => selectedParts[c]).find(Boolean)
+                          : step.category === 'peripherals'
+                          ? PERIPHERAL_CATEGORY_GROUP.map((c) => selectedParts[c]).find(Boolean)
+                          : undefined);
                   const isSupplied = Boolean(picked && customerSuppliedParts[picked.category]);
+                  const extraBadge =
+                    step.category === 'storage' && extraStorage.length > 0
+                      ? `+${extraStorage.length} extra`
+                      : step.category === 'fans' && selectedFans.length > 0
+                      ? `${selectedFans.reduce((s, f) => s + f.quantity, 0)} fan(s)`
+                      : null;
                   return (
                     <li key={step.category}>
                       <div
@@ -1078,7 +1459,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                               }`}
                             >
                               {picked
-                                ? `${picked.name}${isSupplied ? ' (Yours)' : ''}`
+                                ? `${picked.name}${isSupplied ? ' (Yours)' : ''}${extraBadge ? ` (${extraBadge})` : ''}`
                                 : 'Not selected'}
                             </span>
                           </span>
@@ -1179,6 +1560,74 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Verified Preset Build Templates */}
+            <div className="mb-6 rounded-md border border-slate-200 bg-white p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 className="font-heading text-[14px] font-bold text-navy">Quick Build Templates</h3>
+                  <p className="text-[11.5px] text-slate-500">
+                    Load a verified compatible starting point, then customise any component.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {BUILD_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleApplyBuildTemplate(tpl)}
+                    className="rounded-md border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-brand-blue hover:bg-sky-50/40"
+                  >
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-brand-blue">
+                      {tpl.platform} · {tpl.targetUseCase}
+                    </div>
+                    <div className="mt-1 font-heading text-[12.5px] font-bold text-navy leading-tight">
+                      {tpl.name}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11px] text-slate-600">{tpl.tagline}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {savedBuildDriftNotice && (
+              <div className="mb-4 flex items-start justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] text-amber-900">
+                <div className="space-y-1.5">
+                  <div className="font-semibold">{savedBuildDriftNotice}</div>
+                  {savedBuildDriftReport && savedBuildDriftReport.priceDiffs.length > 0 && (
+                    <ul className="list-disc pl-4 text-[11px] space-y-0.5">
+                      {savedBuildDriftReport.priceDiffs.map((diff) => (
+                        <li key={diff.partId}>
+                          {diff.name}: {formatAud(diff.oldPrice)} → {formatAud(diff.newPrice)} (
+                          {diff.delta >= 0 ? '+' : ''}
+                          {formatAud(diff.delta)})
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {savedBuildDriftReport && savedBuildDriftReport.stockAlerts.length > 0 && (
+                    <ul className="list-disc pl-4 text-[11px] text-rose-800 space-y-0.5">
+                      {savedBuildDriftReport.stockAlerts.map((alert) => (
+                        <li key={alert.partId}>
+                          {alert.name}: {alert.stockStatus.replace(/_/g, ' ')}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSavedBuildDriftNotice(null);
+                    setSavedBuildDriftReport(null);
+                  }}
+                  className="text-amber-700 hover:text-amber-950"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
 
             {/* AI Build Assistant Card */}
             <div className="mb-6 rounded-md border border-slate-200 bg-white">
@@ -1491,7 +1940,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                     </select>
                   )}
 
-                  {(searchQuery || selectedBrand !== 'All' || priceRange !== 'all' || attributeFilter !== 'All') && (
+                  {(searchQuery || selectedBrand !== 'All' || priceRange !== 'all' || attributeFilter !== 'All' || subCategoryFilter !== 'All') && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1499,10 +1948,27 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                         setSelectedBrand('All');
                         setPriceRange('all');
                         setAttributeFilter('All');
+                        setSubCategoryFilter('All');
                       }}
                       className="h-8 rounded-md px-2 text-[11.5px] font-semibold text-brand-blue hover:underline"
                     >
                       Clear filters
+                    </button>
+                  )}
+
+                  {activePartsFilter.hiddenIncompatibleCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowIncompatibleParts((v) => !v)}
+                      className={`h-8 rounded-md border px-2.5 text-[11.5px] font-semibold transition ${
+                        showIncompatibleParts
+                          ? 'border-rose-300 bg-rose-50 text-rose-800'
+                          : 'border-slate-300 bg-white text-slate-600 hover:text-navy'
+                      }`}
+                    >
+                      {showIncompatibleParts
+                        ? `Hide ${activePartsFilter.hiddenIncompatibleCount} incompatible`
+                        : `Show incompatible (${activePartsFilter.hiddenIncompatibleCount} hidden)`}
                     </button>
                   )}
                 </div>
@@ -1527,6 +1993,25 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                     : `Supply your own ${activeCategoryHeading.toLowerCase()} ($0)`}
                 </button>
               </div>
+
+              {subCategoryOptions.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {subCategoryOptions.map((subOpt) => (
+                    <button
+                      key={subOpt}
+                      type="button"
+                      onClick={() => setSubCategoryFilter(subOpt)}
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        subCategoryFilter === subOpt
+                          ? 'border-navy bg-navy text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {subOpt}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Part Option Cards */}
               <div className="mt-4 space-y-3">
@@ -1561,10 +2046,21 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                   </div>
                 ) : (
                   activeParts.map((part) => {
-                    const isPicked = selectedParts[part.category]?.id === part.id;
+                    const fanSelection = part.category === 'fans' ? selectedFans.find((f) => f.part.id === part.id) : undefined;
+                    const isPicked = part.category === 'fans' ? Boolean(fanSelection) : selectedParts[part.category]?.id === part.id;
                     const isSupplied = isPicked && Boolean(customerSuppliedParts[part.category]);
                     const isVerified = Boolean(part.published) && part.priceStatus === 'current';
                     const isComparing = compareParts.some((c) => c.id === part.id);
+                    const canAddExtraDrive = part.category === 'storage' && Boolean(selectedParts.storage);
+                    const incompatibleReason = activePartsFilter.incompatibleReasons[part.id];
+                    const stockLabel =
+                      part.stockStatus === 'unavailable' || (part.stockStatus as string) === 'out_of_stock'
+                        ? { text: 'Out of stock', cls: 'border-rose-200 bg-rose-50 text-rose-700' }
+                        : part.stockStatus === 'low_stock'
+                        ? { text: 'Low stock', cls: 'border-amber-200 bg-amber-50 text-amber-800' }
+                        : part.stockStatus === 'special_order'
+                        ? { text: 'Special order', cls: 'border-sky-200 bg-sky-50 text-sky-800' }
+                        : { text: 'In stock', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' };
 
                     return (
                       <div
@@ -1572,6 +2068,8 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                         className={`rounded-md border p-4 transition ${
                           isPicked
                             ? 'border-brand-blue bg-sky-50/30 ring-1 ring-brand-blue'
+                            : incompatibleReason
+                            ? 'border-rose-200 bg-rose-50/30'
                             : 'border-slate-200 bg-white hover:border-slate-300'
                         }`}
                       >
@@ -1589,9 +2087,17 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="font-heading text-[14.5px] font-bold text-navy">{part.name}</h3>
+                                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${stockLabel.cls}`}>
+                                  {stockLabel.text}
+                                </span>
                                 {isSupplied && (
                                   <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
                                     Customer Supplied
+                                  </span>
+                                )}
+                                {incompatibleReason && (
+                                  <span className="rounded border border-rose-300 bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                                    Incompatible: {incompatibleReason}
                                   </span>
                                 )}
                               </div>
@@ -1652,7 +2158,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end sm:justify-start shrink-0">
+                          <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end sm:justify-start shrink-0">
                             <div className="sm:text-right">
                               <p className="font-heading text-[16px] font-extrabold text-navy">
                                 {isSupplied ? 'A$0.00' : formatAud(part.price)}
@@ -1666,17 +2172,54 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                               </p>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => (isPicked ? handleRemovePart(part.category) : handleSelectPart(part))}
-                              className={`inline-flex h-9 items-center justify-center rounded-md px-4 text-[12.5px] font-semibold transition ${
-                                isPicked
-                                  ? 'border border-slate-300 bg-white text-navy hover:bg-slate-50'
-                                  : 'bg-navy text-white hover:bg-navy-800'
-                              }`}
-                            >
-                              {isPicked ? 'Selected ✓' : 'Select'}
-                            </button>
+                            {part.category === 'fans' && fanSelection ? (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateFanQty(part.id, -1)}
+                                  className="h-8 w-8 rounded border border-slate-300 bg-white flex items-center justify-center text-navy hover:bg-slate-50"
+                                  aria-label={`Decrease quantity for ${part.name}`}
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="w-6 text-center text-[12.5px] font-bold text-navy">
+                                  {fanSelection.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateFanQty(part.id, 1)}
+                                  disabled={fanSelection.quantity >= 8}
+                                  className="h-8 w-8 rounded border border-slate-300 bg-white flex items-center justify-center text-navy hover:bg-slate-50 disabled:opacity-40"
+                                  aria-label={`Increase quantity for ${part.name}`}
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col sm:items-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => (isPicked ? handleRemovePart(part.category) : handleSelectPart(part))}
+                                  className={`inline-flex h-9 items-center justify-center rounded-md px-4 text-[12.5px] font-semibold transition ${
+                                    isPicked
+                                      ? 'border border-slate-300 bg-white text-navy hover:bg-slate-50'
+                                      : 'bg-navy text-white hover:bg-navy-800'
+                                  }`}
+                                >
+                                  {isPicked ? 'Selected ✓' : 'Select'}
+                                </button>
+                                {canAddExtraDrive && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddSecondaryStorage(part)}
+                                    className="inline-flex h-7 items-center gap-1 rounded border border-brand-blue/40 bg-sky-50 px-2.5 text-[11px] font-semibold text-brand-blue hover:bg-brand-blue hover:text-white transition"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                    Add secondary drive
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1690,7 +2233,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
         </div>
 
         {/* RIGHT: Build Summary Card */}
-        <aside className="lg:sticky lg:top-[84px] lg:h-fit">
+        <aside className="min-w-0 lg:sticky lg:top-[84px] lg:h-fit">
           <div className="rounded-md border border-slate-200 bg-white">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h2 className="font-heading text-[16px] font-bold text-navy">Build summary</h2>
@@ -1716,10 +2259,10 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
             <div className="divide-y divide-slate-100">
               {!compatibilityReport.hasAnyComponent ? (
                 <div className="px-5 py-6 text-center text-[12.5px] text-slate-500">
-                  No parts selected yet. Start with a processor.
+                  No parts selected yet. Start with a processor or choose a quick build template.
                 </div>
               ) : (
-                <div className="max-h-[260px] divide-y divide-slate-100 overflow-y-auto px-5 py-2">
+                <div className="max-h-[300px] divide-y divide-slate-100 overflow-y-auto px-5 py-2">
                   {Object.entries(selectedParts)
                     .filter(([, part]) => Boolean(part))
                     .map(([catKey, part]) => {
@@ -1727,20 +2270,147 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                       const isSupplied = Boolean(customerSuppliedParts[catKey as BuilderPart['category']]);
                       const catLabel =
                         BUILDER_CATEGORIES.find((c) => c.category === catKey)?.label || catKey.toUpperCase();
+                      const stockBadgeText =
+                        part.stockStatus === 'unavailable' || (part.stockStatus as string) === 'out_of_stock'
+                          ? 'Out of stock'
+                          : part.stockStatus === 'low_stock'
+                          ? 'Low stock'
+                          : part.stockStatus === 'special_order'
+                          ? 'Special order'
+                          : 'In stock';
                       return (
-                        <div key={catKey} className="flex items-start justify-between gap-3 py-2 text-[12px]">
-                          <div className="min-w-0">
-                            <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
-                              {catLabel}
-                            </span>
-                            <span className="block truncate font-medium text-navy">{part.name}</span>
+                        <div key={catKey} className="flex items-start justify-between gap-2.5 py-2.5 text-[12px]">
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            {part.image && !isSupplied && (
+                              <ProductImageWithPreview
+                                src={part.image}
+                                undersideSrc={part.undersideImageUrl}
+                                alt={part.name}
+                                name={part.name}
+                                category={part.category}
+                                specs={part.specs}
+                                thumbnailClassName="w-9 h-9 object-contain rounded border border-slate-100 bg-white shrink-0"
+                              />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                                  {catLabel}
+                                </span>
+                                <span
+                                  className={`whitespace-nowrap shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none ${
+                                    isSupplied
+                                      ? 'bg-amber-50 text-amber-800'
+                                      : part.stockStatus === 'unavailable' || (part.stockStatus as string) === 'out_of_stock'
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : part.stockStatus === 'low_stock'
+                                      ? 'bg-amber-50 text-amber-800'
+                                      : 'bg-emerald-50 text-emerald-700'
+                                  }`}
+                                >
+                                  {isSupplied ? 'Supplied' : stockBadgeText}
+                                </span>
+                              </div>
+                              <span className="block truncate font-medium text-navy">{part.name}</span>
+                            </div>
                           </div>
-                          <span className="shrink-0 font-semibold text-navy">
-                            {isSupplied ? 'A$0.00' : formatAud(part.price)}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                            <span className="font-mono text-[10px] text-slate-400">×1</span>
+                            <span className="font-semibold text-navy">
+                              {isSupplied ? 'A$0.00' : formatAud(part.price)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePart(part.category)}
+                              aria-label={`Remove ${part.name}`}
+                              className="text-slate-400 hover:text-rose-600"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
+                  {extraStorage.map((drive, idx) => (
+                    <div key={`${drive.id}-extra-${idx}`} className="flex items-start justify-between gap-2.5 py-2.5 text-[12px]">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        {drive.image && (
+                          <ProductImageWithPreview
+                            src={drive.image}
+                            alt={drive.name}
+                            name={drive.name}
+                            category={drive.category}
+                            specs={drive.specs}
+                            thumbnailClassName="w-9 h-9 object-contain rounded border border-slate-100 bg-white shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-blue">
+                            Secondary Storage #{idx + 2}
+                          </span>
+                          <span className="block truncate font-medium text-navy">{drive.name}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                        <span className="font-mono text-[10px] text-slate-400">×1</span>
+                        <span className="font-semibold text-navy">{formatAud(drive.price)}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSecondaryStorage(idx)}
+                          aria-label={`Remove ${drive.name}`}
+                          className="text-slate-400 hover:text-rose-600"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {selectedFans.map((fan) => (
+                    <div key={`${fan.part.id}-fan`} className="flex items-start justify-between gap-2.5 py-2.5 text-[12px]">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        {fan.part.image && (
+                          <ProductImageWithPreview
+                            src={fan.part.image}
+                            alt={fan.part.name}
+                            name={fan.part.name}
+                            category={fan.part.category}
+                            specs={fan.part.specs}
+                            thumbnailClassName="w-9 h-9 object-contain rounded border border-slate-100 bg-white shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-blue">
+                            Additional Fans
+                          </span>
+                          <span className="block truncate font-medium text-navy">{fan.part.name}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                        <span className="font-mono text-[10px] text-slate-500 font-bold">×{fan.quantity}</span>
+                        <span className="font-semibold text-navy">{formatAud(fan.part.price * fan.quantity)}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateFanQty(fan.part.id, -fan.quantity)}
+                          aria-label={`Remove ${fan.part.name}`}
+                          className="text-slate-400 hover:text-rose-600"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {compatibilityReport.estimatedWattage > 0 && (
+                <div className="flex items-center justify-between gap-2 bg-slate-50/70 px-5 py-2.5 text-[11.5px]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                    <Zap className="w-3.5 h-3.5 text-brand-blue" />
+                    Estimated load
+                  </span>
+                  <span className="font-mono font-bold text-navy">
+                    ~{compatibilityReport.estimatedWattage}W · {compatibilityReport.recommendedPsuWattage}W+ PSU
+                  </span>
                 </div>
               )}
 
@@ -1768,22 +2438,28 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                 </p>
               </div>
 
-              <div className="space-y-2.5 px-5 py-4">
-                <div className="flex justify-between text-[13px] text-slate-600">
-                  <span>Subtotal</span>
-                  <span className="font-semibold text-navy">{formatAud(partsSubtotal)}</span>
+              <div className="space-y-2 px-5 py-4">
+                <div className="flex justify-between text-[12.5px] text-slate-600">
+                  <span>Core components ({costBreakdown.coreCountSelected}/{costBreakdown.coreTotalCount})</span>
+                  <span className="font-semibold text-navy">{formatAud(costBreakdown.coreComponentsSubtotal)}</span>
                 </div>
-                <div className="flex justify-between text-[13px] text-slate-600">
+                {costBreakdown.optionalExtrasSubtotal > 0 && (
+                  <div className="flex justify-between text-[12.5px] text-slate-600">
+                    <span>OS, extras &amp; peripherals</span>
+                    <span className="font-semibold text-navy">{formatAud(costBreakdown.optionalExtrasSubtotal)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[12.5px] text-slate-600">
                   <span>{selectedAssemblyPackage.shortLabel}</span>
                   <span className="font-semibold text-navy">{formatAud(assemblyFee)}</span>
                 </div>
-                <div className="flex items-baseline justify-between border-t border-slate-100 pt-3">
-                  <span className="text-[14px] font-bold text-navy">Total</span>
+                <div className="flex items-baseline justify-between border-t border-slate-100 pt-2.5">
+                  <span className="text-[14px] font-bold text-navy">Estimated Total</span>
                   <span className="font-heading text-[22px] font-extrabold text-navy">
                     {formatAud(grandTotal)}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500">AUD including GST. Final price confirmed before payment.</p>
+                <p className="text-[11px] text-slate-500">AUD inc. GST. Shipping or workshop pickup calculated at checkout.</p>
               </div>
 
               {missingRequiredLabels.length > 0 && (
@@ -1794,14 +2470,23 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
               )}
 
               <div className="space-y-2.5 p-5">
+                {compatibilityReport.status === 'RED' && (
+                  <div className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-[11.5px] font-semibold text-rose-800">
+                    {compatBlockNotice || 'Resolve incompatible components above before adding to cart.'}
+                  </div>
+                )}
                 <button
                   type="button"
-                  disabled={!compatibilityReport.hasAnyComponent}
+                  disabled={!compatibilityReport.hasAnyComponent || compatibilityReport.status === 'RED'}
                   onClick={handleAddBuildToCart}
                   className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-navy px-4 text-[13px] font-semibold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <ShoppingCart className="w-4 h-4" />
-                  {addedNotice ? 'Added to cart ✓' : 'Add build to cart'}
+                  {addedNotice
+                    ? 'Added to cart ✓'
+                    : compatibilityReport.status === 'RED'
+                    ? 'Resolve conflicts to continue'
+                    : 'Add build to cart'}
                 </button>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1883,27 +2568,86 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                     {savedBuilds.length === 0 ? (
                       <p className="text-[11px] text-slate-500">No saved builds yet.</p>
                     ) : (
-                      <div className="max-h-40 space-y-1.5 overflow-y-auto">
+                      <div className="max-h-48 space-y-1.5 overflow-y-auto">
                         {savedBuilds.map((b) => (
-                          <div key={b.id} className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]">
-                            <button
-                              type="button"
-                              onClick={() => handleLoadSavedBuild(b)}
-                              className="min-w-0 flex-1 text-left"
-                            >
-                              <div className="truncate font-semibold text-navy hover:text-brand-blue">{b.name}</div>
-                              <div className="text-[10px] text-slate-500">
-                                {Object.keys(b.partIds || {}).length} parts · {formatAud(b.totalAud || 0)}
+                          <div key={b.id} className="rounded border border-slate-200 bg-white px-2.5 py-2 text-[11px] space-y-1.5">
+                            {editingSavedId === b.id ? (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={editingSavedName}
+                                  onChange={(e) => setEditingSavedName(e.target.value)}
+                                  aria-label="Rename saved build"
+                                  className="h-7 flex-1 rounded border border-slate-300 px-2 text-[11px] text-navy"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleRenameSavedBuild(b.id)}
+                                  className="rounded bg-navy px-2 py-1 text-[10px] font-semibold text-white"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSavedId(null)}
+                                  className="text-[10px] font-semibold text-slate-500"
+                                >
+                                  Cancel
+                                </button>
                               </div>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSavedBuild(b.id)}
-                              aria-label={`Delete ${b.name}`}
-                              className="text-slate-400 hover:text-rose-600"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            ) : (
+                              <div className="flex items-center justify-between gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleLoadSavedBuild(b)}
+                                  className="min-w-0 flex-1 text-left"
+                                >
+                                  <div className="truncate font-semibold text-navy hover:text-brand-blue">{b.name}</div>
+                                  <div className="text-[10px] text-slate-500">
+                                    {Object.keys(b.partIds || {}).length + (b.extraStorageIds?.length || 0)} parts · {formatAud(b.totalAud || 0)}
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingSavedId(b.id);
+                                    setEditingSavedName(b.name);
+                                  }}
+                                  aria-label={`Rename ${b.name}`}
+                                  title="Rename saved build"
+                                  className="p-1 text-slate-400 hover:text-navy"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!compatibilityReport.hasAnyComponent}
+                                  onClick={() => handleUpdateSavedBuildParts(b.id)}
+                                  aria-label={`Update ${b.name} with current parts`}
+                                  title="Overwrite with current parts"
+                                  className="p-1 text-slate-400 hover:text-emerald-600 disabled:opacity-40"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDuplicateSavedBuild(b)}
+                                  aria-label={`Duplicate ${b.name}`}
+                                  title="Duplicate saved build"
+                                  className="p-1 text-slate-400 hover:text-brand-blue"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSavedBuild(b.id)}
+                                  aria-label={`Delete ${b.name}`}
+                                  className="p-1 text-slate-400 hover:text-rose-600"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>

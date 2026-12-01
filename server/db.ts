@@ -373,6 +373,31 @@ export interface PricingConfigurationState {
   updatedBy: string;
 }
 
+export interface CustomerProfileRecord {
+  email: string;
+  displayName?: string;
+  phone?: string;
+  suburb?: string;
+  state?: string;
+  postcode?: string;
+  updatedAt: string;
+}
+
+export interface CustomerSavedBuildRecord {
+  id: string;
+  email: string;
+  name: string;
+  platform: 'AMD' | 'Intel' | null;
+  partIds: Record<string, string>;
+  partPrices?: Record<string, number>;
+  extraStorageIds?: string[];
+  fanItems?: Array<{ id: string; quantity: number }>;
+  assemblyPackageId?: string;
+  totalAud: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SecurityAuditLog {
   id: string;
   timestamp: string;
@@ -403,6 +428,8 @@ export interface DatabaseSchema {
   dailyMonitorRuns: DailyMonitorRunRecord[];
   pricingConfig: PricingConfigurationState;
   securityLogs: SecurityAuditLog[];
+  customerProfiles: Record<string, CustomerProfileRecord>;
+  customerSavedBuilds: CustomerSavedBuildRecord[];
 }
 
 export function buildOrderPartsFromComponents(
@@ -470,7 +497,9 @@ const initialData: DatabaseSchema = {
     updatedAt: new Date().toISOString(),
     updatedBy: 'system'
   },
-  securityLogs: []
+  securityLogs: [],
+  customerProfiles: {},
+  customerSavedBuilds: []
 };
 
 function migrateOrderRecord(order: any): PcOrder {
@@ -557,7 +586,9 @@ export function initDatabase(): DatabaseSchema {
       appointments: Array.isArray(parsed.appointments) ? parsed.appointments : [],
       dailyMonitorRuns: Array.isArray(parsed.dailyMonitorRuns) ? parsed.dailyMonitorRuns : [],
       pricingConfig: parsed.pricingConfig || initialData.pricingConfig,
-      securityLogs: Array.isArray(parsed.securityLogs) ? parsed.securityLogs : []
+      securityLogs: Array.isArray(parsed.securityLogs) ? parsed.securityLogs : [],
+      customerProfiles: parsed.customerProfiles && typeof parsed.customerProfiles === 'object' ? parsed.customerProfiles : {},
+      customerSavedBuilds: Array.isArray(parsed.customerSavedBuilds) ? parsed.customerSavedBuilds : []
     };
     return merged;
   } catch (err) {

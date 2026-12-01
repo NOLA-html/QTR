@@ -14,7 +14,6 @@ import {
   Gauge,
   Bell,
   Calendar,
-  KeyRound,
   Paperclip,
   MessageSquare,
   DollarSign
@@ -31,7 +30,6 @@ interface TrackPageProps {
 export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNavigate }) => {
   const [lookupQuery, setLookupQuery] = useState(initialCode);
   const [customerEmail, setCustomerEmail] = useState('');
-  const [trackingToken, setTrackingToken] = useState('');
   const [requiresEmail, setRequiresEmail] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recordData, setRecordData] = useState<any | null>(null);
@@ -39,14 +37,14 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
   const [accessMode, setAccessMode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [quoteNote, setQuoteNote] = useState('');
+  const [quoteConfirmEmail, setQuoteConfirmEmail] = useState('');
   const [quoteSubmitting, setQuoteSubmitting] = useState(false);
   const [quoteFeedback, setQuoteFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const performLookup = async (code: string, emailOverride?: string, tokenOverride?: string) => {
+  const performLookup = async (code: string, emailOverride?: string) => {
     const q = code.trim();
     const em = (emailOverride !== undefined ? emailOverride : customerEmail).trim().toLowerCase();
-    const tok = (tokenOverride !== undefined ? tokenOverride : trackingToken).trim();
-    if (!q && !tok) return;
+    if (!q) return;
 
     setLoading(true);
     setError(null);
@@ -58,9 +56,8 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          referenceNumber: q || undefined,
-          email: em || undefined,
-          trackingToken: tok || undefined
+          referenceNumber: q,
+          email: em || undefined
         })
       });
       if (!ok || !data?.success) {
@@ -72,7 +69,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
       setRequiresEmail(false);
       setRecordData(data.record);
       setRecordType(data.type);
-      setAccessMode(data.accessMode || 'email');
+      setAccessMode(data.accessMode || 'reference_only');
     } catch (err: any) {
       setError(err.message || 'Service tracking lookup failed.');
     } finally {
@@ -82,6 +79,15 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
   const handleQuoteResponse = async (decision: 'approved' | 'declined') => {
     if (!recordData?.referenceNumber) return;
+    const emailToVerify = (customerEmail || quoteConfirmEmail).trim().toLowerCase();
+    if (!emailToVerify) {
+      setQuoteFeedback({
+        type: 'error',
+        text: 'Please enter your customer email address to confirm your quote decision.'
+      });
+      return;
+    }
+
     setQuoteSubmitting(true);
     setQuoteFeedback(null);
     try {
@@ -90,8 +96,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           referenceNumber: recordData.referenceNumber,
-          email: customerEmail.trim().toLowerCase() || undefined,
-          trackingToken: trackingToken.trim() || undefined,
+          email: emailToVerify,
           decision,
           note: quoteNote.trim() || undefined
         })
@@ -100,6 +105,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
         throw new Error(fetchErr || data?.error || 'Could not record your quote decision.');
       }
       setRecordData(data.repair);
+      setAccessMode('email');
       setQuoteNote('');
       setQuoteFeedback({
         type: 'success',
@@ -119,22 +125,14 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
     try {
       const params = new URLSearchParams(window.location.search);
       const refParam = (params.get('ref') || params.get('code') || initialCode || '').trim();
-      const tokenParam = (params.get('token') || '').trim();
-      if (tokenParam) {
-        setTrackingToken(tokenParam);
-      }
       if (refParam) {
         setLookupQuery(refParam);
-      }
-      if (tokenParam) {
-        performLookup(refParam, undefined, tokenParam);
-      } else if (refParam) {
-        setRequiresEmail(true);
+        performLookup(refParam);
       }
     } catch {
       if (initialCode) {
         setLookupQuery(initialCode);
-        setRequiresEmail(true);
+        performLookup(initialCode);
       }
     }
   }, [initialCode]);
@@ -215,15 +213,15 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
             }}
             className="rounded-md border border-slate-200 bg-white p-5 sm:p-6"
           >
-            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <div>
                 <label htmlFor="reference" className="text-[12.5px] font-semibold text-slate-700">
-                  Reference number {!trackingToken.trim() && <span className="text-rose-600">*</span>}
+                  Reference number <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="reference"
                   type="text"
-                  required={!trackingToken.trim()}
+                  required
                   value={lookupQuery}
                   onChange={(e) => setLookupQuery(e.target.value)}
                   placeholder="e.g. QTR-ORD-5120 or QTR-REP-1024"
@@ -233,34 +231,17 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
               <div>
                 <label htmlFor="track-email" className="text-[12.5px] font-semibold text-slate-700">
-                  Customer email {requiresEmail && !trackingToken.trim() ? <span className="text-rose-600">*</span> : <span className="text-slate-400 font-normal">(or use token)</span>}
+                  Customer email {requiresEmail ? <span className="text-rose-600">*</span> : <span className="text-slate-400 font-normal">(required for PC orders)</span>}
                 </label>
                 <input
                   id="track-email"
                   type="email"
-                  required={requiresEmail && !trackingToken.trim()}
+                  required={requiresEmail}
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   placeholder="you@example.com"
                   className="mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3.5 text-[13.5px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
                 />
-              </div>
-
-              <div>
-                <label htmlFor="track-token" className="text-[12.5px] font-semibold text-slate-700">
-                  Private repair token <span className="text-slate-400 font-normal">(optional)</span>
-                </label>
-                <div className="relative mt-1.5">
-                  <KeyRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                  <input
-                    id="track-token"
-                    type="text"
-                    value={trackingToken}
-                    onChange={(e) => setTrackingToken(e.target.value)}
-                    placeholder="16-char repair token"
-                    className="h-11 w-full rounded-md border border-slate-300 pl-8 pr-3 font-mono text-[13px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
-                  />
-                </div>
               </div>
 
               <button
@@ -275,7 +256,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
             <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-brand-blue" />
-              Customer-safe tracking verifies ownership via customer email or private repair token and never exposes internal supplier invoices or private technician notes.
+              Repairs can be tracked directly with your reference number (no token needed). Personal details stay hidden unless verified with your customer email.
             </p>
 
             {error && (
@@ -647,9 +628,9 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                     <span className="font-mono text-[12.5px] text-slate-500">
                       {recordData.referenceNumber}
                     </span>
-                    {accessMode === 'token' && (
+                    {(accessMode === 'reference_only' || accessMode === 'token') && (
                       <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
-                        Token View (PII Masked)
+                        Reference-Only View (Personal Details Hidden)
                       </span>
                     )}
                   </div>
@@ -830,8 +811,24 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                     </div>
                   )}
 
-                  {(recordData.repairQuote.status === 'pending' || !recordData.repairQuote.status) && (
+                  {(recordData.repairQuote.status === 'pending' || recordData.repairQuote.status === 'sent' || !recordData.repairQuote.status) && (
                     <div className="space-y-2.5 border-t border-sky-200 pt-3">
+                      {accessMode !== 'email' && !customerEmail.trim() && (
+                        <div className="space-y-1">
+                          <label htmlFor="quote-confirm-email" className="block text-[12px] font-semibold text-navy">
+                            Customer email <span className="text-rose-600">*</span>{' '}
+                            <span className="font-normal text-slate-500">(required to confirm quote decision)</span>
+                          </label>
+                          <input
+                            id="quote-confirm-email"
+                            type="email"
+                            value={quoteConfirmEmail}
+                            onChange={(e) => setQuoteConfirmEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-[12.5px] text-navy focus:border-brand-blue focus:outline-none"
+                          />
+                        </div>
+                      )}
                       <label htmlFor="quote-decision-note" className="block text-[12px] font-semibold text-navy">
                         Optional note for the technician
                       </label>
@@ -917,9 +914,40 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
               {/* Collection / Return Details */}
               {recordData.collectionDetails && (
-                <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-4 text-[12.5px] text-emerald-950 space-y-1">
+                <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-4 text-[12.5px] text-emerald-950 space-y-1.5">
                   <div className="font-bold text-navy">Collection &amp; Return Details</div>
-                  <p>{typeof recordData.collectionDetails === 'string' ? recordData.collectionDetails : recordData.collectionDetails.notes || JSON.stringify(recordData.collectionDetails)}</p>
+                  {typeof recordData.collectionDetails === 'string' ? (
+                    <p>{recordData.collectionDetails}</p>
+                  ) : (
+                    <div className="grid gap-1 sm:grid-cols-2 text-[12px]">
+                      {recordData.collectionDetails.method && (
+                        <div>
+                          <span className="font-semibold text-navy">Method:</span> {recordData.collectionDetails.method}
+                        </div>
+                      )}
+                      {recordData.collectionDetails.location && (
+                        <div>
+                          <span className="font-semibold text-navy">Location:</span> {recordData.collectionDetails.location}
+                        </div>
+                      )}
+                      {recordData.collectionDetails.readyWindow && (
+                        <div>
+                          <span className="font-semibold text-navy">Ready window:</span> {recordData.collectionDetails.readyWindow}
+                        </div>
+                      )}
+                      {recordData.collectionDetails.trackingNumber && (
+                        <div>
+                          <span className="font-semibold text-navy">Courier tracking:</span>{' '}
+                          <span className="font-mono">{recordData.collectionDetails.trackingNumber}</span>
+                        </div>
+                      )}
+                      {recordData.collectionDetails.notes && (
+                        <div className="sm:col-span-2">
+                          <span className="font-semibold text-navy">Notes:</span> {recordData.collectionDetails.notes}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

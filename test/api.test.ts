@@ -81,7 +81,7 @@ test.after(async () => {
   }
 });
 
-test('13 researched prebuilt PCs follow +$250.00 max assembly fee breakdown', async () => {
+test('13 researched prebuilt PCs include Full Assembly & Testing (+$250 included, no extra surcharge)', async () => {
   assert.equal(ASSEMBLY_MIN_FEE_AUD, 100);
   assert.equal(ASSEMBLY_MAX_FEE_AUD, 250);
 
@@ -92,10 +92,27 @@ test('13 researched prebuilt PCs follow +$250.00 max assembly fee breakdown', as
   for (const pc of prebuilts) {
     const breakdown = getPrebuiltPricingBreakdown(pc.basePrice);
     assert.equal(breakdown.partsSubtotal, pc.basePrice);
-    assert.equal(breakdown.assembledStartingPrice, pc.basePrice + 100);
+    assert.equal(breakdown.includedAssemblyValue, 250);
+    assert.equal(breakdown.assembledStartingPrice, pc.basePrice + 250);
     assert.equal(breakdown.assembledMaxPrice, pc.basePrice + 250);
     assert.equal(pc.assembledMaxPrice, pc.basePrice + 250);
   }
+
+  const eclipse = prebuilts.find((p) => p.id === 'project-eclipse')!;
+  const orderRes = await apiFetch('/api/orders', {
+    method: 'POST',
+    body: JSON.stringify({
+      customerName: 'Prebuilt Buyer',
+      email: 'buyer@example.com',
+      phone: '0411 222 333',
+      pcId: eclipse.id,
+      deliveryMethodId: 'pickup',
+      paymentMethod: 'bank_transfer'
+    })
+  });
+  assert.equal(orderRes.status, 201);
+  assert.equal(orderRes.json.order.buildService.price, 0);
+  assert.equal(orderRes.json.order.finalTotal, eclipse.basePrice + 250);
 });
 
 test('8-stage repair workflow, attachment validation, and PII masking helpers', () => {
@@ -158,11 +175,12 @@ test('8-stage repair workflow, attachment validation, and PII masking helpers', 
     updatedAt: '2026-11-26T01:00:00Z'
   };
 
-  const tokenDto = buildCustomerSafeRepairDto(rawRepair, { accessVia: 'token' });
-  assert.equal(tokenDto.email, undefined);
-  assert.equal(tokenDto.customerName, undefined);
-  assert.equal(tokenDto.problemDescription, undefined);
-  assert.equal((tokenDto as any).technicianNotes, undefined);
+  const refDto = buildCustomerSafeRepairDto(rawRepair, { accessVia: 'reference_only' });
+  assert.equal(refDto.status, 'Diagnosing');
+  assert.equal(refDto.email, undefined);
+  assert.equal(refDto.customerName, undefined);
+  assert.equal(refDto.problemDescription, undefined);
+  assert.equal((refDto as any).technicianNotes, undefined);
 
   const emailDto = buildCustomerSafeRepairDto(rawRepair, { accessVia: 'email_verified' });
   assert.equal(emailDto.email, 'private@example.com');
@@ -230,7 +248,7 @@ test('Public API endpoints never expose Centre Com URLs or supplier links', asyn
   assert.equal(aiBuildRes.text.includes('centreComUrl'), false);
 });
 
-test('Repair lodgement generates private trackingToken and /api/track enforces token/email privacy', async () => {
+test('Repair lodgement omits public token and /api/track supports reference-only non-PII tracking + rate limit', async () => {
   const badRes = await apiFetch('/api/repairs', {
     method: 'POST',
     body: JSON.stringify({
@@ -270,27 +288,34 @@ test('Repair lodgement generates private trackingToken and /api/track enforces t
   assert.equal(createRes.status, 201);
   assert.equal(createRes.json.success, true);
   assert.ok(createRes.json.referenceNumber.startsWith('QTR-REP-'));
-  assert.ok(typeof createRes.json.trackingToken === 'string' && createRes.json.trackingToken.length >= 12);
+  assert.equal(createRes.json.status, 'Received');
+  assert.equal(createRes.json.trackingToken, undefined);
+  assert.equal(createRes.json.trackingPath, `/track?ref=${encodeURIComponent(createRes.json.referenceNumber)}`);
 
-  const lockedRes = await apiFetch('/api/track', {
+  const refOnlyRes = await apiFetch('/api/track', {
     method: 'POST',
     body: JSON.stringify({ referenceNumber: createRes.json.referenceNumber })
   });
-  assert.equal(lockedRes.status, 403);
+  assert.equal(refOnlyRes.status, 200);
+  assert.equal(refOnlyRes.json.accessMode, 'reference_only');
+  assert.equal(refOnlyRes.json.record.status, 'Received');
+  assert.equal(refOnlyRes.json.record.email, undefined);
+  assert.equal(refOnlyRes.json.record.customerName, undefined);
+  assert.equal(refOnlyRes.json.record.problemDescription, undefined);
 
-  const tokenRes = await apiFetch('/api/track', {
+  const getRefRes = await apiFetch(`/api/track/${encodeURIComponent(createRes.json.referenceNumber)}`);
+  assert.equal(getRefRes.status, 200);
+  assert.equal(getRefRes.json.accessMode, 'reference_only');
+  assert.equal(getRefRes.json.record.customerName, undefined);
+
+  const wrongEmailRes = await apiFetch('/api/track', {
     method: 'POST',
     body: JSON.stringify({
       referenceNumber: createRes.json.referenceNumber,
-      trackingToken: createRes.json.trackingToken
+      email: 'wrong@example.com'
     })
   });
-  assert.equal(tokenRes.status, 200);
-  assert.equal(tokenRes.json.accessMode, 'token');
-  assert.equal(tokenRes.json.record.status, 'Received');
-  assert.equal(tokenRes.json.record.attachmentFileName, 'screen_flicker.png');
-  assert.equal(tokenRes.json.record.email, undefined);
-  assert.equal(tokenRes.json.record.customerName, undefined);
+  assert.equal(wrongEmailRes.status, 403);
 
   const emailRes = await apiFetch('/api/track', {
     method: 'POST',
@@ -303,6 +328,13 @@ test('Repair lodgement generates private trackingToken and /api/track enforces t
   assert.equal(emailRes.json.accessMode, 'email');
   assert.equal(emailRes.json.record.email, 'repairtest@example.com');
   assert.equal(emailRes.json.record.customerName, 'Test Repair User');
+  assert.equal(emailRes.json.record.attachmentFileName, 'screen_flicker.png');
+
+  const notFoundRes = await apiFetch('/api/track', {
+    method: 'POST',
+    body: JSON.stringify({ referenceNumber: 'QTR-REP-DOES-NOT-EXIST' })
+  });
+  assert.equal(notFoundRes.status, 404);
 });
 
 test('Admin routes strictly require authentication and unknown /api routes return JSON 404', async () => {
@@ -328,3 +360,4 @@ test('Admin routes strictly require authentication and unknown /api routes retur
   assert.match(missingRes.headers.get('content-type') || '', /application\/json/);
   assert.equal(missingRes.json?.success, false);
 });
+

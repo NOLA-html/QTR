@@ -127,7 +127,6 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
-  const [submittedToken, setSubmittedToken] = useState<string | null>(null);
   const [submittedTrackingPath, setSubmittedTrackingPath] = useState<string | null>(null);
   const [copiedTrackLink, setCopiedTrackLink] = useState(false);
   const [submittedSummary, setSubmittedSummary] = useState<any | null>(null);
@@ -225,18 +224,19 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
 
     if (!customerName.trim()) {
       setError('Please enter your full name.');
       return;
     }
-    if (!email.trim() || !email.includes('@')) {
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('Please enter a valid email address.');
       return;
     }
-    if (!phone.trim()) {
-      setError('Please enter a contact number.');
+    if (!phone.trim() || phone.replace(/\D/g, '').length < 8) {
+      setError('Please enter a valid contact number.');
       return;
     }
     if (!deviceType) {
@@ -299,16 +299,13 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
       }
 
       setSubmittedRef(data.referenceNumber);
-      setSubmittedToken(data.trackingToken || null);
       setSubmittedTrackingPath(
-        data.trackingPath ||
-          (data.trackingToken
-            ? `/track?ref=${encodeURIComponent(data.referenceNumber)}&token=${encodeURIComponent(data.trackingToken)}`
-            : `/track?ref=${encodeURIComponent(data.referenceNumber)}`)
+        data.trackingPath || `/track?ref=${encodeURIComponent(data.referenceNumber)}`
       );
       setSubmittedSummary({
         referenceNumber: data.referenceNumber,
-        trackingToken: data.trackingToken || null,
+        status: data.status || 'Received',
+        createdAt: data.createdAt || new Date().toISOString(),
         deviceType,
         serviceRequired,
         serviceSpeed: data.serviceSpeed || serviceSpeed,
@@ -478,6 +475,18 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                 {submittedSummary && (
                   <div className="rounded-md border border-slate-200 bg-slate-50 p-4 text-[12.5px] space-y-1.5 text-slate-700">
                     <div>
+                      <strong>Status:</strong>{' '}
+                      <span className="inline-flex items-center rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                        {submittedSummary.status || 'Received'}
+                      </span>
+                    </div>
+                    {submittedSummary.createdAt && (
+                      <div>
+                        <strong>Submitted:</strong>{' '}
+                        {new Date(submittedSummary.createdAt).toLocaleString('en-AU')}
+                      </div>
+                    )}
+                    <div>
                       <strong>Device:</strong> {submittedSummary.deviceType} ({submittedSummary.model})
                     </div>
                     <div>
@@ -496,7 +505,7 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                         <strong>Confirmation email:</strong>{' '}
                         {submittedSummary.confirmationEmailStatus === 'sent'
                           ? 'Sent'
-                          : 'Queued for technician Gmail dispatch'}
+                          : 'Saved — email pending SMTP / Gmail dispatch'}
                       </span>
                     </div>
                     {submittedSummary.smsMessage && (
@@ -512,18 +521,12 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                         <strong>Fault attachment saved:</strong> {submittedSummary.attachmentFileName}
                       </div>
                     )}
-                    {submittedToken && (
-                      <div className="pt-1 border-t border-slate-200 mt-1">
-                        <strong>Private tracking token:</strong>{' '}
-                        <span className="font-mono font-bold text-navy">{submittedToken}</span>
-                      </div>
-                    )}
                   </div>
                 )}
 
                 {submittedTrackingPath && (
                   <div className="rounded-md border border-sky-200 bg-sky-50/70 p-3.5 text-[12px] space-y-2">
-                    <div className="font-semibold text-navy">Direct private tracking link</div>
+                    <div className="font-semibold text-navy">Direct repair tracking link</div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <code className="truncate font-mono text-[11.5px] text-slate-700">
                         {`${window.location.origin}${submittedTrackingPath}`}

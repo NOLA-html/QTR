@@ -34,6 +34,12 @@ export interface CompatibilityReport {
   isCompatible: boolean;
 }
 
+export interface EvaluateCompatibilityOptions {
+  suppliedCategories?: string[];
+  extraStorage?: Partial<BuilderPart>[];
+  fans?: Array<{ part: Partial<BuilderPart>; quantity: number }>;
+}
+
 function inferRamType(part?: Partial<BuilderPart> | null): 'DDR4' | 'DDR5' | undefined {
   if (!part) return undefined;
   if (part.ramType === 'DDR4' || part.ramType === 'DDR5') return part.ramType;
@@ -70,6 +76,72 @@ function parseDdrSpeedMhz(part?: Partial<BuilderPart> | null): number | null {
   return m ? Number(m[1]) : null;
 }
 
+function parseRamKitMetrics(part?: Partial<BuilderPart> | null): {
+  totalGb: number | null;
+  stickCount: number | null;
+} {
+  if (!part) return { totalGb: null, stickCount: null };
+  const hay = `${part.name || ''} ${part.specs?.Capacity || ''} ${part.specs?.Configuration || ''}`;
+  const sticksMatch = hay.match(/(\d+)\s*[x×]\s*(\d+)\s*GB/i);
+  if (sticksMatch) {
+    const sticks = Number(sticksMatch[1]);
+    const perStick = Number(sticksMatch[2]);
+    return {
+      stickCount: sticks,
+      totalGb: sticks * perStick
+    };
+  }
+  const totalMatch = hay.match(/(\d+)\s*GB/i);
+  return {
+    totalGb: totalMatch ? Number(totalMatch[1]) : null,
+    stickCount: null
+  };
+}
+
+function inferMoboDimmSlots(mobo?: Partial<BuilderPart> | null): number {
+  if (!mobo) return 4;
+  const specStr = `${mobo.name || ''} ${JSON.stringify(mobo.specs || {})}`;
+  const explicit = specStr.match(/(\d)\s*(?:x\s*)?(?:DIMM|DDR[45]\s*Slots?)/i);
+  if (explicit) return Number(explicit[1]);
+  const ff = inferFormFactor(mobo);
+  if (ff === 'Mini-ITX') return 2;
+  return 4;
+}
+
+function inferMoboM2Slots(mobo?: Partial<BuilderPart> | null): number {
+  if (!mobo) return 2;
+  const specStr = `${mobo.name || ''} ${JSON.stringify(mobo.specs || {})}`;
+  const explicit = specStr.match(/(\d)\s*[x×]?\s*M\.2/i);
+  if (explicit) return Number(explicit[1]);
+  const ff = inferFormFactor(mobo);
+  if (ff === 'ATX') return 3;
+  return 2;
+}
+
+function inferDriveInterface(drive?: Partial<BuilderPart> | null): 'M.2 NVMe' | 'SATA' | undefined {
+  if (!drive) return undefined;
+  if (drive.storageType) {
+    return /nvme|m\.2/i.test(drive.storageType) ? 'M.2 NVMe' : 'SATA';
+  }
+  const hay = `${drive.name || ''} ${JSON.stringify(drive.specs || {})}`.toLowerCase();
+  if (hay.includes('nvme') || hay.includes('m.2') || hay.includes('pcie')) return 'M.2 NVMe';
+  if (hay.includes('sata') || hay.includes('2.5')) return 'SATA';
+  return undefined;
+}
+
+function inferCaseMaxFans(pcCase?: Partial<BuilderPart> | null): number {
+  if (!pcCase) return 6;
+  const specTotal = Number((pcCase.specs as any)?.fan_mounts_total);
+  if (Number.isFinite(specTotal) && specTotal > 0) return specTotal;
+  const hay = `${pcCase.name || ''} ${JSON.stringify(pcCase.specs || {})}`.toLowerCase();
+  const fanMatch = hay.match(/up\s*to\s*(\d+)\s*fans?/i);
+  if (fanMatch) return Number(fanMatch[1]);
+  const ff = inferFormFactor(pcCase) || (pcCase.supportedFormFactors?.includes('ATX') ? 'ATX' : 'Micro-ATX');
+  if (ff === 'ATX') return 8;
+  if (ff === 'Mini-ITX') return 4;
+  return 6;
+}
+
 function pickAlternatives(
   catalog: BuilderPart[],
   category: BuilderPart['category'],
@@ -92,7 +164,7 @@ function pickAlternatives(
 export function evaluateBuildCompatibility(
   selectedParts: Partial<Record<string, Partial<BuilderPart> | undefined>>,
   catalog: BuilderPart[] = [],
-  options?: { suppliedCategories?: string[] }
+  options?: EvaluateCompatibilityOptions
 ): CompatibilityReport {
   const cpu = selectedParts.cpu;
   const mobo = selectedParts.motherboard;
@@ -104,14 +176,24 @@ export function evaluateBuildCompatibility(
   const storage = selectedParts.storage;
   const fans = selectedParts.fans;
 
+  const extraStorage = (options?.extraStorage || []).filter(Boolean);
+  const allStorage = [storage, ...extraStorage].filter(Boolean) as Partial<BuilderPart>[];
+
+  const fanEntries =
+    options?.fans && options.fans.length > 0
+      ? options.fans.filter((f) => f && f.part && f.quantity > 0)
+      : fans
+      ? [{ part: fans, quantity: 1 }]
+      : [];
+
   const checks: CompatibilityCheckItem[] = [];
   const suppliedSet = new Set(options?.suppliedCategories || []);
 
   const hasAnyComponent =
-    Boolean(cpu || mobo || ram || gpu || pcCase || cooler || psu || storage || fans) ||
+    Boolean(cpu || mobo || ram || gpu || pcCase || cooler || psu || allStorage.length > 0 || fanEntries.length > 0) ||
     suppliedSet.size > 0;
 
-  // 1. CPU <-> Motherboard Socket & Chipset
+  // 1. CPU <-> Motherboard Socket, Chipset & BIOS Advisory
   if (cpu && mobo) {
     const cpuSock = inferSocket(cpu);
     const moboSock = inferSocket(mobo);
@@ -146,6 +228,23 @@ export function evaluateBuildCompatibility(
         detail: `${cpu.name} (${cpuSock}) aligns electrically and mechanically with ${mobo.name} (${mobo.chipset || moboSock}).`,
         evidence: [`CPU socket: ${cpuSock}`, `Motherboard socket: ${moboSock}`]
       });
+
+      const moboHay = `${mobo.name || ''} ${mobo.chipset || ''}`.toUpperCase();
+      const cpuHay = `${cpu.name || ''}`.toUpperCase();
+      const needsBiosAdvisory =
+        (moboSock === 'AM4' && /B450|B550|X570/.test(moboHay) && /RYZEN\s+[579]\s+5\d{3}/.test(cpuHay)) ||
+        (moboSock === 'AM5' && /B650|X670/.test(moboHay) && /RYZEN\s+[579]\s+9\d{3}/.test(cpuHay)) ||
+        (moboSock === 'LGA1700' && /B660|Z690/.test(moboHay) && /I[3579]-1[34]\d{3}/.test(cpuHay));
+      if (needsBiosAdvisory) {
+        checks.push({
+          id: 'cpu-mobo-bios',
+          category: 'BIOS Revision',
+          title: 'Verify factory BIOS supports CPU stepping',
+          status: 'warning',
+          detail: `${mobo.name} may require a BIOS update to boot ${cpu.name} out of the box. QTR verifies and updates BIOS on the bench before delivery.`,
+          evidence: [`Socket: ${moboSock}`, `Board: ${mobo.chipset || mobo.name}`]
+        });
+      }
     }
   } else if (suppliedSet.has('motherboard') && cpu) {
     checks.push({
@@ -158,11 +257,28 @@ export function evaluateBuildCompatibility(
     });
   }
 
-  // 2. Motherboard <-> RAM Generation, Speed & Channels
+  // 2. Motherboard & CPU <-> RAM Generation, Slots, Capacity & Speed
   if (mobo && ram) {
     const moboRam = inferRamType(mobo);
     const ramGen = inferRamType(ram);
-    if (!moboRam || !ramGen) {
+    const moboSock = inferSocket(mobo) || inferSocket(cpu);
+    const ramUpper = `${ram.name || ''}`.toUpperCase();
+
+    if (moboSock === 'LGA1851' && ramUpper.includes('NOT COMPATIBLE WITH INTEL CORE ULTRA')) {
+      checks.push({
+        id: 'mobo-ram-type',
+        category: 'Memory (RAM)',
+        title: 'Selected RAM profile incompatible with Intel Core Ultra (LGA1851)',
+        status: 'fail',
+        detail: `${ram.name} is flagged as incompatible with Intel Core Ultra (LGA1851) platforms. Select a validated DDR5 XMP kit instead.`,
+        evidence: [`Platform socket: LGA1851`, `RAM notice: ${ram.name}`],
+        suggestedAlternatives: pickAlternatives(
+          catalog,
+          'ram',
+          (r) => r.ramType === 'DDR5' && !r.name.toUpperCase().includes('NOT COMPATIBLE WITH INTEL CORE ULTRA')
+        )
+      });
+    } else if (!moboRam || !ramGen) {
       checks.push({
         id: 'mobo-ram-type',
         category: 'Memory (RAM)',
@@ -183,13 +299,85 @@ export function evaluateBuildCompatibility(
       });
     } else {
       const speedMhz = parseDdrSpeedMhz(ram);
+      const { stickCount, totalGb } = parseRamKitMetrics(ram);
+      const dimmSlots = inferMoboDimmSlots(mobo);
+      const maxBoardGb = moboRam === 'DDR5' ? (dimmSlots <= 2 ? 128 : 256) : dimmSlots <= 2 ? 64 : 128;
+
+      if (stickCount && stickCount > dimmSlots) {
+        checks.push({
+          id: 'mobo-ram-slots',
+          category: 'Memory (RAM)',
+          title: `Too many RAM sticks (${stickCount} vs ${dimmSlots} DIMM slots)`,
+          status: 'fail',
+          detail: `${ram.name} includes ${stickCount} modules, which exceeds the ${dimmSlots} DIMM slots on ${mobo.name}.`,
+          evidence: [`Kit modules: ${stickCount}`, `Board DIMM slots: ${dimmSlots}`],
+          suggestedAlternatives: pickAlternatives(
+            catalog,
+            'ram',
+            (r) => r.ramType === moboRam && (parseRamKitMetrics(r).stickCount || 2) <= dimmSlots
+          )
+        });
+      } else if (totalGb && totalGb > maxBoardGb) {
+        checks.push({
+          id: 'mobo-ram-capacity',
+          category: 'Memory (RAM)',
+          title: `RAM capacity exceeds board maximum (${totalGb}GB > ${maxBoardGb}GB)`,
+          status: 'fail',
+          detail: `${ram.name} (${totalGb}GB) exceeds the ${maxBoardGb}GB capacity ceiling for ${mobo.name}.`,
+          evidence: [`RAM capacity: ${totalGb}GB`, `Board max: ${maxBoardGb}GB`],
+          suggestedAlternatives: pickAlternatives(
+            catalog,
+            'ram',
+            (r) => r.ramType === moboRam && (parseRamKitMetrics(r).totalGb || 32) <= maxBoardGb
+          )
+        });
+      } else {
+        checks.push({
+          id: 'mobo-ram-type',
+          category: 'Memory (RAM)',
+          title: `${moboRam} memory verified compatible`,
+          status: 'pass',
+          detail: `${ram.name}${speedMhz ? ` (${speedMhz} MT/s)` : ''} matches ${mobo.name}'s ${dimmSlots}x ${moboRam} DIMM slots.`,
+          evidence: [
+            `Board memory standard: ${moboRam} (${dimmSlots} slots)`,
+            `RAM kit: ${totalGb ? `${totalGb}GB` : ram.name}`
+          ]
+        });
+
+        if (stickCount === 1) {
+          checks.push({
+            id: 'ram-single-channel',
+            category: 'Memory (RAM)',
+            title: 'Single-channel memory configuration',
+            status: 'warning',
+            detail: `${ram.name} uses a single DIMM module. A 2-stick dual-channel kit improves CPU gaming & productivity bandwidth.`,
+            evidence: [`Kit modules: 1 stick`]
+          });
+        }
+      }
+    }
+  } else if (cpu && ram) {
+    const cpuSock = inferSocket(cpu);
+    const ramGen = inferRamType(ram);
+    if (cpuSock === 'AM4' && ramGen === 'DDR5') {
       checks.push({
-        id: 'mobo-ram-type',
+        id: 'cpu-ram-type',
         category: 'Memory (RAM)',
-        title: `${moboRam} memory verified compatible`,
-        status: 'pass',
-        detail: `${ram.name}${speedMhz ? ` (${speedMhz} MT/s)` : ''} matches ${mobo.name}'s ${moboRam} DIMM slots.`,
-        evidence: [`Board memory standard: ${moboRam}`, `RAM kit: ${ram.name}`]
+        title: `DDR5 memory is incompatible with Socket AM4`,
+        status: 'fail',
+        detail: `${cpu.name} (AM4) requires DDR4 memory.`,
+        evidence: [`CPU socket: AM4`, `Selected RAM: DDR5`],
+        suggestedAlternatives: pickAlternatives(catalog, 'ram', (r) => r.ramType === 'DDR4')
+      });
+    } else if ((cpuSock === 'AM5' || cpuSock === 'LGA1851') && ramGen === 'DDR4') {
+      checks.push({
+        id: 'cpu-ram-type',
+        category: 'Memory (RAM)',
+        title: `DDR4 memory is incompatible with ${cpuSock}`,
+        status: 'fail',
+        detail: `${cpu.name} (${cpuSock}) requires DDR5 memory.`,
+        evidence: [`CPU socket: ${cpuSock}`, `Selected RAM: DDR4`],
+        suggestedAlternatives: pickAlternatives(catalog, 'ram', (r) => r.ramType === 'DDR5')
       });
     }
   }
@@ -232,7 +420,7 @@ export function evaluateBuildCompatibility(
     }
   }
 
-  // 4. GPU <-> Case Length Clearance
+  // 4. GPU <-> Case Length Clearance & PSU Power Connector Check
   if (pcCase && gpu) {
     if (typeof gpu.gpuLengthMm !== 'number' || typeof pcCase.maxGpuLengthMm !== 'number') {
       checks.push({
@@ -264,6 +452,24 @@ export function evaluateBuildCompatibility(
         status: 'pass',
         detail: `${gpu.name} fits cleanly with ${pcCase.maxGpuLengthMm - gpu.gpuLengthMm}mm spare clearance.`,
         evidence: [`GPU length: ${gpu.gpuLengthMm}mm`, `Case max clearance: ${pcCase.maxGpuLengthMm}mm`]
+      });
+    }
+  }
+
+  if (gpu && psu) {
+    const gpuW = gpu.wattage || 0;
+    const psuHay = `${psu.name || ''} ${JSON.stringify(psu.specs || {})}`.toUpperCase();
+    const isHighPowerNvidia = gpuW >= 285 && /RTX\s*50[789]0|40[89]0/i.test(gpu.name || '');
+    const hasAtx3 = /ATX\s*3\.[01]|PCIE\s*5\.[01]|12VHPWR|12V-2X6/.test(psuHay);
+    if (isHighPowerNvidia && !hasAtx3) {
+      checks.push({
+        id: 'gpu-psu-connectors',
+        category: 'Power Connectors',
+        title: 'Verify 12V-2x6 / multi-8-pin GPU power cables',
+        status: 'warning',
+        detail: `${gpu.name} (~${gpuW}W) uses 12V-2x6 power delivery. ${psu.name} does not advertise native ATX 3.1 cabling; verify dedicated dual/triple 8-pin adapter leads.`,
+        evidence: [`GPU peak draw: ~${gpuW}W`, `PSU: ${psu.name}`],
+        suggestedAlternatives: pickAlternatives(catalog, 'psu', (p) => /ATX\s*3/i.test(`${p.name} ${JSON.stringify(p.specs || {})}`))
       });
     }
   }
@@ -355,40 +561,93 @@ export function evaluateBuildCompatibility(
     }
   }
 
-  // 6. Storage <-> Motherboard M.2 / SATA
-  if (storage && mobo) {
-    const stType = storage.storageType || (storage.name?.toLowerCase().includes('nvme') || storage.name?.toLowerCase().includes('m.2') ? 'M.2 NVMe' : undefined);
-    if (!stType) {
+  // 6. Multi-Storage <-> Motherboard M.2 / SATA Slots & Lane Sharing
+  if (allStorage.length > 0 && mobo) {
+    const m2Count = allStorage.filter((d) => inferDriveInterface(d) === 'M.2 NVMe').length;
+    const sataCount = allStorage.filter((d) => inferDriveInterface(d) === 'SATA').length;
+    const unknownDrives = allStorage.filter((d) => !inferDriveInterface(d));
+    const moboM2Slots = inferMoboM2Slots(mobo);
+
+    if (m2Count > moboM2Slots) {
+      checks.push({
+        id: 'storage-slots',
+        category: 'Storage',
+        title: `Exceeds motherboard M.2 slot count (${m2Count} > ${moboM2Slots})`,
+        status: 'fail',
+        detail: `You selected ${m2Count} M.2 NVMe SSDs, but ${mobo.name} provides ${moboM2Slots} M.2 slots. Swap one drive to a 2.5" SATA SSD or upgrade to an ATX motherboard.`,
+        evidence: [`M.2 NVMe drives: ${m2Count}`, `Board M.2 slots: ${moboM2Slots}`],
+        suggestedAlternatives: pickAlternatives(catalog, 'motherboard', (m) => inferMoboM2Slots(m) >= m2Count)
+      });
+    } else if (unknownDrives.length > 0) {
       checks.push({
         id: 'storage-interface',
         category: 'Storage',
         title: 'Storage interface unverified',
         status: 'warning',
-        detail: `Drive interface (M.2 NVMe vs SATA) is missing for ${storage.name}.`,
-        evidence: [`Storage: ${storage.name}`]
+        detail: `Drive interface (M.2 NVMe vs SATA) is missing for ${unknownDrives.map((d) => d.name).join(', ')}.`,
+        evidence: allStorage.map((d) => `Drive: ${d.name}`)
       });
     } else {
       checks.push({
         id: 'storage-interface',
         category: 'Storage',
-        title: `${stType} slot compatible`,
+        title: `${allStorage.length} storage drive${allStorage.length === 1 ? '' : 's'} compatible`,
         status: 'pass',
-        detail: `${storage.name} (${stType}) connects directly to ${mobo.name}.`,
-        evidence: [`Drive interface: ${stType}`, `Motherboard: ${mobo.name}`]
+        detail: `${allStorage.map((d) => d.name).join(' + ')} fit cleanly on ${mobo.name} (${m2Count}/${moboM2Slots} M.2 slots used${sataCount ? `, ${sataCount} SATA` : ''}).`,
+        evidence: [`M.2 used: ${m2Count}/${moboM2Slots}`, `SATA drives: ${sataCount}`]
+      });
+
+      if (m2Count >= 2 && sataCount >= 1) {
+        checks.push({
+          id: 'storage-bandwidth-note',
+          category: 'Storage Lanes',
+          title: 'Multi-drive M.2 / SATA lane-sharing advisory',
+          status: 'warning',
+          detail: `Populating multiple M.2 slots alongside SATA drives on some motherboards disables 1–2 SATA ports; QTR connects SATA drives to active non-shared ports.`,
+          evidence: [`${m2Count} M.2 + ${sataCount} SATA`]
+        });
+      }
+    }
+  }
+
+  // 7. Case <-> Additional Fans Capacity
+  if (fanEntries.length > 0 && pcCase) {
+    const totalFans = fanEntries.reduce((sum, entry) => sum + Math.max(1, entry.quantity), 0);
+    const maxFans = inferCaseMaxFans(pcCase);
+    if (totalFans > maxFans) {
+      checks.push({
+        id: 'case-fans-capacity',
+        category: 'Case Airflow & Fans',
+        title: `Fan quantity exceeds case mounts (${totalFans} > ${maxFans})`,
+        status: 'fail',
+        detail: `You added ${totalFans} fans, which exceeds the ${maxFans} fan mounting points available on ${pcCase.name}. Reduce fan quantity or select a larger chassis.`,
+        evidence: [`Selected additional fans: ${totalFans}`, `Case capacity: ~${maxFans} mounts`],
+        suggestedAlternatives: pickAlternatives(catalog, 'case', (c) => inferCaseMaxFans(c) >= totalFans)
+      });
+    } else {
+      checks.push({
+        id: 'case-fans-capacity',
+        category: 'Case Airflow & Fans',
+        title: `${totalFans} additional fan(s) fit ${pcCase.name}`,
+        status: 'pass',
+        detail: `${totalFans} case fan(s) fit within ${pcCase.name}'s ${maxFans}-mount layout.`,
+        evidence: [`Additional fans: ${totalFans}`, `Case fan mount capacity: ${maxFans}`]
       });
     }
   }
 
-  // 7. Estimated System Wattage & PSU Headroom
+  // 8. Estimated System Wattage, EPS Headroom & PSU Capacity
   const baseOverhead = cpu || mobo || gpu ? 65 : 0;
+  const storageWatts = allStorage.reduce((sum, d) => sum + (d.wattage || 8), 0);
+  const fanWatts = fanEntries.reduce((sum, f) => sum + (f.part.wattage || 3) * Math.max(1, f.quantity), 0);
   const estimatedWattage = hasAnyComponent
     ? (cpu?.wattage || 0) +
       (mobo?.wattage || (mobo ? 45 : 0)) +
       (ram?.wattage || (ram ? 10 : 0)) +
       (gpu?.wattage || 0) +
-      (storage?.wattage || (storage ? 8 : 0)) +
+      storageWatts +
       (cooler?.wattage || (cooler ? 15 : 0)) +
-      (fans?.wattage || (fans ? 10 : 0)) +
+      fanWatts +
       baseOverhead
     : 0;
 
@@ -433,6 +692,28 @@ export function evaluateBuildCompatibility(
         status: 'pass',
         detail: `${psu.name} (${psuWattage}W) comfortably covers ~${estimatedWattage}W estimated load with transient spike headroom.`,
         evidence: [`Estimated load: ~${estimatedWattage}W`, `PSU rated output: ${psuWattage}W`]
+      });
+    }
+
+    if (cpu && (cpu.wattage || 0) >= 170 && psuWattage > 0 && psuWattage < 750) {
+      checks.push({
+        id: 'cpu-eps-connectors',
+        category: 'Power Connectors',
+        title: 'Verify dual 8-pin EPS CPU power leads',
+        status: 'warning',
+        detail: `${cpu.name} (${cpu.wattage}W boost draw) recommends dual 8-pin EPS motherboard power connectors typically included on 750W+ PSUs.`,
+        evidence: [`CPU power rating: ${cpu.wattage}W`, `PSU: ${psu.name}`]
+      });
+    }
+
+    if (pcCase && inferFormFactor(pcCase) === 'Mini-ITX' && !/SFX/i.test(psu.name || '')) {
+      checks.push({
+        id: 'psu-case-fitment',
+        category: 'PSU Fitment',
+        title: 'Confirm ATX PSU clearance inside Mini-ITX chassis',
+        status: 'warning',
+        detail: `${pcCase.name} is compact Mini-ITX; verify whether it requires an SFX unit instead of ${psu.name}.`,
+        evidence: [`Case: ${pcCase.name}`, `PSU: ${psu.name}`]
       });
     }
   }

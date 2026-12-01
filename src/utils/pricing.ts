@@ -58,15 +58,27 @@ export interface CustomPcProduct {
 
 export const ASSEMBLY_MAX_FEE_AUD = 250.0;
 export const ASSEMBLY_MIN_FEE_AUD = 100.0;
+export const ASSEMBLY_INCLUDED_VALUE_AUD = 250.0;
+
+export function isPrebuiltPc(pcId?: string | null): boolean {
+  const normalized = String(pcId || '').trim().toLowerCase();
+  if (!normalized) return false;
+  if (normalized === 'custom-pc-build' || normalized === 'components-order') return false;
+  if (normalized.startsWith('custom-')) return false;
+  return true;
+}
 
 export function getPrebuiltPricingBreakdown(basePrice: number) {
   const partsSubtotal = Math.max(0, Number(basePrice || 0));
+  const assembledPrice = partsSubtotal + ASSEMBLY_INCLUDED_VALUE_AUD;
   return {
     partsSubtotal,
-    minAssemblyFee: ASSEMBLY_MIN_FEE_AUD,
-    maxAssemblyFee: ASSEMBLY_MAX_FEE_AUD,
-    assembledStartingPrice: partsSubtotal + ASSEMBLY_MIN_FEE_AUD,
-    assembledMaxPrice: partsSubtotal + ASSEMBLY_MAX_FEE_AUD
+    includedAssemblyValue: ASSEMBLY_INCLUDED_VALUE_AUD,
+    minAssemblyFee: 0,
+    maxAssemblyFee: 0,
+    assembledPrice,
+    assembledStartingPrice: assembledPrice,
+    assembledMaxPrice: assembledPrice
   };
 }
 
@@ -269,7 +281,7 @@ export const THREE_CUSTOM_PCS: CustomPcProduct[] = [
       'Engineered for exceptional value and esports performance, Project Eclipse combines the 6-core Ryzen 5 5600X with NVIDIA’s ASUS Dual GeForce RTX 5050 8GB OC architecture on a proven AM4 platform.',
     aboutParagraphs: [
       'Project Eclipse is built on AMD’s AM4 socket using proven components — a 6-core Ryzen 5 5600X paired with 16GB of DDR4-3600 CL16 memory and an ASUS Dual GeForce RTX 5050 8GB OC graphics card.',
-      'The motherboard includes built-in Wi-Fi, a 512GB NVMe SSD handles fast startup and loading, and an ASUS Prime 750W 80+ Bronze supply provides stable power. The price below covers the parts and the Windows 11 Home licence; labour and delivery are selected at checkout.'
+      'The motherboard includes built-in Wi-Fi, a 512GB NVMe SSD handles fast startup and loading, and an ASUS Prime 750W 80+ Bronze supply provides stable power. Full Assembly & Testing (A$250.00 value) is included in the assembled system price; only delivery is selected at checkout.'
     ],
     targetAudience:
       'Competitive gamers seeking ultra-smooth 1080p high refresh rates, streaming, and smooth creative tasks at an accessible entry point.',
@@ -356,7 +368,7 @@ export const THREE_CUSTOM_PCS: CustomPcProduct[] = [
       'Dual-channel G.Skill Trident Z RGB memory running at DDR4-3600 CL16 tight timings',
       'ASUS Prime B550M motherboard with integrated Wi-Fi II and Bluetooth',
       'Parts and Windows price includes genuine Microsoft Windows 11 Home OEM license',
-      'Labour and delivery calculated at checkout'
+      'Full Assembly & Testing included — delivery calculated at checkout'
     ]
   },
   {
@@ -375,7 +387,7 @@ export const THREE_CUSTOM_PCS: CustomPcProduct[] = [
       'The NitroForge X3060 moves onto AMD\'s AM5 platform with DDR5 memory and a 12GB GeForce RTX 3060. The extra video memory matters in modern titles that push past 8GB, and the AM5 socket means the processor can be upgraded for years to come.',
     aboutParagraphs: [
       'The NitroForge X3060 moves onto AMD\'s AM5 platform with DDR5 memory and a 12GB GeForce RTX 3060. The extra video memory matters in modern titles that push past 8GB, and the AM5 socket means the processor can be upgraded for years to come.',
-      'Cooling is handled by a Montech NX600 dual-tower air cooler, and power comes from a fully modular 850W Gold supply with ATX 3.1 support. The price below covers the parts and the Windows 11 Home licence; labour and delivery are selected at checkout.'
+      'Cooling is handled by a Montech NX600 dual-tower air cooler, and power comes from a fully modular 850W Gold supply with ATX 3.1 support. Full Assembly & Testing (A$250.00 value) is included in the assembled system price; only delivery is selected at checkout.'
     ],
     targetAudience:
       'Gamers and digital creators wanting high frame rates, video editing memory headroom, and future-proof AM5 DDR5 upgradability.',
@@ -461,7 +473,7 @@ export const THREE_CUSTOM_PCS: CustomPcProduct[] = [
       'Massive 12GB GDDR6 VRAM for high-resolution texture packs, Premiere Pro, and Blender',
       'High-grade Antec GSK850 850W 80+ Gold ATX 3.1 power supply with ample future headroom',
       'Montech NX600 dual-tower 6-heatpipe ARGB cooler keeps thermals low under sustained loads',
-      'Labour and delivery calculated at checkout'
+      'Full Assembly & Testing included — delivery calculated at checkout'
     ]
   },
   {
@@ -480,7 +492,7 @@ export const THREE_CUSTOM_PCS: CustomPcProduct[] = [
       'Uncompromising enthusiast power. Powered by AMD’s crowning Ryzen 7 9800X3D (up to 5.2 GHz) and the PowerColor Radeon Reaper RX 9070 XT 16GB GDDR6, housed in the ASUS A32 PLUS panoramic dual-chamber chassis with 360mm AIO liquid cooling.',
     aboutParagraphs: [
       'Overdrive pairs AMD’s flagship Ryzen 7 9800X3D gaming processor with a 16GB PowerColor Radeon Reaper RX 9070 XT and 32GB of low-latency DDR5-6000 CL28 memory on an ASUS TUF Gaming B850M-E WIFI board.',
-      'A 360mm liquid cooler manages sustained boosts inside the ASUS A32 PLUS dual-chamber chassis, backed by a 2TB PCIe Gen 4 NVMe drive and an 850W Gold PCIe 5.1 supply. The price below covers parts and Windows 11 Home; labour and delivery are selected at checkout.'
+      'A 360mm liquid cooler manages sustained boosts inside the ASUS A32 PLUS dual-chamber chassis, backed by a 2TB PCIe Gen 4 NVMe drive and an 850W Gold PCIe 5.1 supply. Full Assembly & Testing (A$250.00 value) is included in the assembled system price; only delivery is selected at checkout.'
     ],
     targetAudience:
       'Hardcore gamers and power users demanding maxed-out 4K/Ultrawide graphical fidelity, ray-tracing, and blistering multi-threaded processing.',
@@ -567,7 +579,7 @@ export const THREE_CUSTOM_PCS: CustomPcProduct[] = [
       'Ultra-fast low-latency KLEVV FIT V 32GB DDR5-6000 with elite CL28 memory timings',
       'Massive 2TB Biwin Opal NV7400 Gen 4 SSD with lightning-fast game loading speeds',
       'Premium 360mm triple-fan ARGB AIO liquid cooler in an aquarium dual-chamber view',
-      'Labour and delivery calculated at checkout'
+      'Full Assembly & Testing included — delivery calculated at checkout'
     ]
   }
 ];
@@ -601,9 +613,16 @@ export function calculatePcOrderPricing(
   shippingConfig: ShippingConfig = DEFAULT_SHIPPING_CONFIG,
   assemblyPackages: AssemblyPackage[] = DEFAULT_ASSEMBLY_PACKAGES
 ) {
-  const partsAndWindowsPrice = pc.basePrice;
+  const prebuilt = isPrebuiltPc(pc.id);
+  const partsAndWindowsPrice = prebuilt
+    ? pc.basePrice + ASSEMBLY_INCLUDED_VALUE_AUD
+    : pc.basePrice;
   const resolvedPkg = resolveAssemblyPackage(buildServiceId, assemblyPackages);
-  const buildServicePrice = resolvedPkg.price;
+  const buildServicePrice = prebuilt ? 0 : resolvedPkg.price;
+  const resolvedServiceId = prebuilt ? 'full' : resolvedPkg.id;
+  const resolvedServiceName = prebuilt
+    ? 'Full Assembly & Testing (Included)'
+    : resolvedPkg.name;
 
   const subtotalBeforeDelivery = partsAndWindowsPrice + buildServicePrice;
 
@@ -631,9 +650,10 @@ export function calculatePcOrderPricing(
   return {
     pcId: pc.id,
     pcName: pc.name,
+    isPrebuilt: prebuilt,
     partsAndWindowsPrice,
-    buildServiceId: resolvedPkg.id,
-    buildServiceName: resolvedPkg.name,
+    buildServiceId: resolvedServiceId,
+    buildServiceName: resolvedServiceName,
     buildServicePrice,
     subtotalBeforeDelivery,
     deliveryMethodId,

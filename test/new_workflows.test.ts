@@ -196,10 +196,14 @@ test('3. Repair email builders & optional SMS opt-out/consent/unconfigured enfor
   const confirm = buildRepairConfirmationEmail({
     customerName: 'Sam',
     referenceNumber: 'QTR-REP-1234',
+    device: 'Laptop — ThinkPad',
+    issue: 'No display',
     trackingUrl: 'https://qtr.example/track?ref=QTR-REP-1234'
   });
-  assert.equal(confirm.subject, 'Your QTR Repair Request Has Been Received');
-  assert.ok(confirm.body.includes('QTR-REP-1234'));
+  assert.equal(confirm.subject, 'QTR — Your Repair Request Has Been Received');
+  assert.ok(confirm.body.includes('Hello Sam,'));
+  assert.ok(confirm.body.includes('Repair Reference: QTR-REP-1234'));
+  assert.ok(confirm.body.includes('Status: Received'));
   assert.ok(confirm.body.includes('0493 711 832'));
 
   const update = buildRepairStatusUpdateEmail({
@@ -291,7 +295,7 @@ test('5. Live Express routes: /api/health, optional SMS fallback, AI questions, 
   assert.equal(repairRes.json?.smsStatus, 'unconfigured');
   assert.ok(String(repairRes.json?.smsMessage || '').includes('SMS not configured'));
 
-  // Null/undefined email safety on /api/track
+  // Null/undefined email safety on /api/track succeeds in reference_only mode without exposing PII
   const nullEmailTrack = await apiFetch('/api/track', {
     method: 'POST',
     body: JSON.stringify({
@@ -299,26 +303,29 @@ test('5. Live Express routes: /api/health, optional SMS fallback, AI questions, 
       email: null
     })
   });
-  assert.equal(nullEmailTrack.status, 403);
+  assert.equal(nullEmailTrack.status, 200);
+  assert.equal(nullEmailTrack.json?.accessMode, 'reference_only');
+  assert.equal(nullEmailTrack.json?.record?.email, undefined);
+  assert.equal(nullEmailTrack.json?.record?.customerName, undefined);
+  assert.equal(nullEmailTrack.json?.record?.privateAdminNotes, undefined);
+  assert.equal(nullEmailTrack.json?.record?.technicianNotes, undefined);
 
-  // Token track succeeds and never exposes private notes or email
-  const tokenTrack = await apiFetch('/api/track', {
+  // Wrong email on /api/track returns 403
+  const wrongEmailTrack = await apiFetch('/api/track', {
     method: 'POST',
     body: JSON.stringify({
       referenceNumber: repairRes.json.referenceNumber,
-      trackingToken: repairRes.json.trackingToken
+      email: 'someone.else@example.com'
     })
   });
-  assert.equal(tokenTrack.status, 200);
-  assert.equal(tokenTrack.json?.record?.privateAdminNotes, undefined);
-  assert.equal(tokenTrack.json?.record?.technicianNotes, undefined);
+  assert.equal(wrongEmailTrack.status, 403);
 
-  // Quote response without existing quote returns 400 cleanly
+  // Quote response without existing quote returns 400 cleanly when verified email is supplied
   const quoteNoExist = await apiFetch('/api/repairs/quote-response', {
     method: 'POST',
     body: JSON.stringify({
       referenceNumber: repairRes.json.referenceNumber,
-      trackingToken: repairRes.json.trackingToken,
+      email: 'jordan.lee@example.com',
       decision: 'approved'
     })
   });

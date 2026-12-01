@@ -18,20 +18,27 @@ export interface RepairConfirmationEmailContent {
 export function buildRepairConfirmationEmail(params: {
   customerName: string;
   referenceNumber: string;
+  device?: string;
+  issue?: string;
   trackingUrl: string;
 }): RepairConfirmationEmailContent {
   const safeName = (params.customerName || 'Customer').trim();
   const safeRef = (params.referenceNumber || '').trim();
+  const safeDevice = (params.device || 'Computer / Device').trim();
+  const safeIssue = (params.issue || 'Diagnostic assessment').trim();
   const safeLink = (params.trackingUrl || '').trim();
 
-  const subject = 'Your QTR Repair Request Has Been Received';
-  const body = `Hi ${safeName},
+  const subject = 'QTR — Your Repair Request Has Been Received';
+  const body = `Hello ${safeName},
 
 Thank you for submitting your repair request with Qwick Tech Repairs (QTR).
 
-Your repair reference number is: ${safeRef}
+Repair Reference: ${safeRef}
+Device: ${safeDevice}
+Issue: ${safeIssue}
+Status: Received
 
-You can track the status of your repair at any time using the link below:
+You can track the status of your repair at any time using your reference number:
 ${safeLink}
 
 We will review your request and update you if further details are needed or once your device has been assessed.

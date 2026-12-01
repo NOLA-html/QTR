@@ -1,0 +1,1040 @@
+# QTR QUICK TECH REPAIRS — COMPLETE MASTER WEBSITE REBUILD AND FEATURE UPGRADE
+
+## MAIN OBJECTIVE
+
+I want you to thoroughly inspect, repair, upgrade and complete the existing QTR Quick Tech Repairs project.
+
+This is a major website improvement and functionality project. Do not treat it as a small redesign or a list of isolated fixes.
+
+The main focus is to create a professional, fully functional PC-building experience that combines the best features of:
+
+- PCPartPicker — https://pcpartpicker.com/
+- Centre Com PC Builder — https://www.centrecom.com.au/
+
+Use these websites as functional references. Study how their component selection, compatibility checking, product browsing, build summaries and purchasing processes work.
+
+I want QTR to have its own version of these features, integrated into the existing QTR website, product catalogue, database, shopping cart and checkout.
+
+Also inspect the existing live QTR website:
+
+https://qtr-ecru.vercel.app/
+
+Use this as the reference for QTR's existing branding, pages, content, design and features. Preserve and improve the existing identity rather than inventing an unrelated website.
+
+**The final result should feel like a complete, professional computer retailer and repair business website.**
+
+---
+
+# 1. IMPORTANT PROJECT RULES
+
+Before changing anything:
+
+1. Inspect the entire existing project.
+2. Understand the existing architecture and how its pages, components, database and services connect.
+3. Identify existing working features and preserve them.
+4. Identify incomplete features, broken functionality, missing pages, incorrect calculations and design problems.
+5. Inspect the reference QTR website and compare it with the current project.
+6. Create a prioritised implementation plan.
+
+Do not replace working functionality unnecessarily.
+
+Do not create duplicate pages, duplicate databases, duplicate products or competing systems.
+
+### Modification permissions
+
+Only modify the current Google AI Studio project unless I explicitly authorise other changes.
+
+You may inspect relevant external references and existing connected systems, but do not directly modify GitHub, Vercel deployments, Base44, Firebase production settings or external services without my permission.
+
+Keep the existing architecture and connections working.
+
+### Project architecture
+
+- Google AI Studio: Main development project.
+- Firebase / Firestore: Persistent database.
+- Vercel: Website hosting.
+- GitHub: Existing source repository.
+- Base44: Existing customer tracking application.
+- Centre Com: Primary supplier.
+
+Do not expose API keys, private credentials, database secrets or authentication tokens in frontend code.
+
+---
+
+# 2. COMPLETE WEBSITE REDESIGN AND REPAIR
+
+Inspect and improve the entire website, not just the PC Builder.
+
+Review every page, including:
+
+- Homepage.
+- PC Builder.
+- Prebuilt PCs.
+- Product catalogue.
+- Product detail pages.
+- Repairs.
+- Repair booking.
+- Repair tracking.
+- About QTR.
+- Contact.
+- Shopping cart.
+- Checkout.
+- Customer account pages.
+- Admin dashboard.
+- Any other existing pages.
+
+### Design requirements
+
+- Maintain QTR's existing branding and logo.
+- Use a professional technology-retailer design.
+- Maintain consistent navigation, spacing, typography and colours.
+- Make the website work properly on desktop, tablet and mobile.
+- Improve product cards, buttons, menus, forms and page layouts.
+- Use genuine product imagery.
+- Remove broken images, empty sections, placeholder content and unnecessary duplicate elements.
+- Make important actions easy to find.
+- Add appropriate loading, success, empty and error states.
+- Ensure links and buttons actually work.
+
+Inspect the reference QTR website and reproduce its relevant pages, content and features in the current project, improving them where necessary.
+
+Do not invent features and claim they are connected when they are not.
+
+---
+
+# 3. PC BUILDER — HIGHEST PRIORITY
+
+This is the most important part of the project.
+
+Build a powerful, easy-to-use PC configurator combining the functionality of PCPartPicker and Centre Com's PC Builder.
+
+It must be a real working component-selection system connected to QTR's product database.
+
+Do not build a static demonstration.
+
+## 3.1 Component categories
+
+Support all of these categories:
+
+**Core PC components**
+- AMD processors.
+- Intel processors.
+- NVIDIA graphics cards.
+- AMD graphics cards.
+- Motherboards.
+- DDR4 RAM.
+- DDR5 RAM.
+- NVMe SSDs.
+- SATA SSDs.
+- Hard drives.
+- PC cases.
+- Power supplies.
+- Air CPU coolers.
+- Liquid CPU coolers.
+- Case fans.
+- Thermal paste.
+- M.2 accessories.
+- Expansion cards.
+- Internal cables and accessories.
+
+**Peripherals and accessories**
+- Monitors.
+- Keyboards.
+- Mice.
+- Headsets.
+- Headphones.
+- Microphones.
+- Webcams.
+- Mousepads.
+- Speakers.
+- Controllers.
+- Other available PC accessories.
+
+Each category must have proper search, filters, sorting and product information.
+
+## 3.2 Component selection
+
+Customers must be able to:
+
+- Browse products by category.
+- Search exact product names and model numbers.
+- Filter by manufacturer, price, specifications and availability.
+- Sort by price, popularity and other useful criteria.
+- View product images.
+- View detailed specifications.
+- Compare products.
+- Add components.
+- Remove components.
+- Replace selected components.
+- Add multiple storage drives.
+- Add multiple fans and optional accessories.
+- See their build update immediately.
+
+Selecting a component must update the build summary and compatibility checker.
+
+## 3.3 PCPartPicker-style compatibility system
+
+Implement proper compatibility checking.
+
+Check at least:
+
+**CPU and motherboard**
+- CPU socket.
+- Motherboard chipset.
+- CPU support.
+- BIOS compatibility.
+- Required BIOS updates where applicable.
+
+**Memory**
+- DDR4 versus DDR5.
+- Supported memory types.
+- Motherboard memory slots.
+- Maximum supported capacity.
+- Supported speeds.
+- Number of installed modules.
+
+**Graphics card**
+- GPU length.
+- GPU thickness.
+- Case clearance.
+- Required PCIe connections.
+- Power requirements.
+
+**Case**
+- Motherboard form factor.
+- GPU clearance.
+- CPU cooler height.
+- Radiator compatibility.
+- Fan support.
+- Available expansion slots.
+
+**Cooling**
+- CPU socket support.
+- Cooler height.
+- Radiator size.
+- Case clearance.
+- Fan compatibility.
+
+**Power supply**
+- Estimated system power consumption.
+- Recommended PSU capacity.
+- GPU power connectors.
+- CPU power connectors.
+- PSU form factor.
+- Appropriate safety margin.
+
+**Storage**
+- NVMe versus SATA.
+- M.2 compatibility.
+- PCIe generation where relevant.
+- Available M.2 slots.
+- SATA ports.
+- Slot-sharing restrictions.
+
+### Compatibility behaviour
+
+- Automatically filter out components confirmed to be incompatible.
+- Explain why a component is incompatible.
+- Show warnings for uncertain compatibility.
+- Do not hide products just because some specifications are missing.
+- Never claim compatibility without sufficient information.
+- If a selection makes another component incompatible, explain the problem and offer alternatives.
+- Preserve the rest of the customer's build when replacing a component.
+- Prevent checkout when confirmed incompatibilities remain.
+
+Compatibility must be based on verified technical specifications, not guesses or product names alone.
+
+## 3.4 Live build summary
+
+Display a persistent build summary showing:
+
+- Component category.
+- Product name.
+- Product image.
+- Individual price.
+- Selected quantity.
+- Stock availability.
+- Compatibility status.
+- Estimated power consumption.
+- Total price.
+
+Update everything immediately when the customer changes their build.
+
+The total must be calculated from actual saved product prices.
+
+Clearly distinguish between component costs, optional extras, assembly and delivery.
+
+## 3.5 Build templates
+
+Allow customers to start with suggested builds such as:
+
+- Budget gaming PC.
+- Entry-level gaming PC.
+- Mid-range gaming PC.
+- High-end gaming PC.
+- 1440p gaming PC.
+- 4K gaming PC.
+- Streaming PC.
+- Content creation PC.
+- Workstation.
+- Office PC.
+
+Templates must use actual available Centre Com products.
+
+Customers must be able to customise every component.
+
+Do not advertise a build using unavailable products without clearly identifying them as unavailable.
+
+## 3.6 Product comparisons
+
+Allow customers to compare products side by side.
+
+Show:
+- Product images.
+- Exact model names.
+- Manufacturers.
+- Prices.
+- Specifications.
+- Warranty information where available.
+- Stock availability.
+- Important differences.
+
+## 3.7 Save, resume and share builds
+
+Customers should be able to:
+
+- Save builds.
+- Resume previously saved builds.
+- Edit saved builds.
+- Duplicate builds.
+- Share builds through a link.
+- Remove saved builds.
+
+Saved builds should preserve their selected components.
+
+If a product's price or stock status changes, notify the customer when reopening the build.
+
+## 3.8 PC Builder user experience
+
+Make the builder easy to understand.
+
+Use a clear component-selection workflow with a visible progress indicator or category navigation.
+
+Customers should always know:
+- What they have selected.
+- What they still need.
+- Whether the build is compatible.
+- How much the build costs.
+- What assembly options are available.
+
+Do not overwhelm customers with unnecessary information.
+
+---
+
+# 4. CENTRE COM PRODUCT CATALOGUE
+
+Centre Com must be the primary and exclusive supplier for the QTR PC component catalogue.
+
+I want a much larger and more complete catalogue.
+
+Do not limit the catalogue to a handful of products.
+
+### Product data
+
+For every product, save as much verified information as available:
+
+- Product name.
+- Manufacturer.
+- Exact model.
+- Centre Com SKU or product ID.
+- Product category.
+- AUD price including GST.
+- Product URL.
+- Genuine image URL.
+- Product specifications.
+- Warranty information.
+- Stock availability.
+- Last price update.
+- Last stock update.
+
+### Product coverage
+
+Expand the catalogue across all PC component categories and peripherals listed in the PC Builder section.
+
+### Product images
+
+Images are extremely important.
+
+- Find the correct image for the exact product model.
+- Match images using verified product information and SKU wherever possible.
+- Do not use a similar-looking product as a substitute.
+- Do not use random images from image search.
+- Avoid broken image URLs.
+- Do not use unrelated product thumbnails.
+- Use a neutral placeholder if an exact image cannot be verified.
+- Keep images consistent across the catalogue, product pages, PC Builder, prebuilt pages and cart.
+- Support larger product images or image zoom where appropriate.
+
+### Supplier access limitations
+
+First investigate whether an authorised Centre Com API, feed or other permitted supplier integration is available.
+
+Do not bypass supplier security, anti-bot protections or access restrictions.
+
+If automatic access is unavailable, create a proper product import system.
+
+The import system should support:
+- Pasting product information.
+- Importing authorised product feeds.
+- Batch product imports.
+- SKU matching.
+- Duplicate prevention.
+- Image verification.
+- Product validation.
+- Price and stock updates.
+- Preview before saving.
+- Error reporting.
+- Import history.
+
+Do not pretend automatic supplier synchronisation works if it does not.
+
+---
+
+# 5. PREBUILT PCS
+
+Improve the entire prebuilt PC experience.
+
+Customers should be able to browse prebuilt computers with:
+
+- Product images.
+- Full specifications.
+- Individual component information.
+- Price.
+- Availability.
+- Warranty details where available.
+- Clear descriptions.
+- Add-to-cart functionality.
+
+Allow customers to compare prebuilt PCs.
+
+Make it clear what is included and what is sold separately.
+
+## CRITICAL PREBUILT ASSEMBLY RULE
+
+**EVERY PREBUILT PC AUTOMATICALLY INCLUDES FULL ASSEMBLY AND TESTING.**
+
+This rule must apply to every prebuilt product.
+
+- Do not ask prebuilt customers which assembly package they want.
+- Automatically assign Full Assembly and Testing.
+- Assembly package: Full Assembly and Testing.
+- Assembly fee value: A$250.
+- Treat the A$250 as included in the prebuilt pricing, not an additional checkout charge.
+- Never charge the customer another A$250 for assembly.
+- Clearly state that Full Assembly and Testing is included.
+- Save the correct assembly package in the order record.
+- Display it correctly in the admin dashboard and customer confirmation email.
+
+Remove any assembly-selection question from the prebuilt purchasing process.
+
+This rule applies to every prebuilt PC, including newly created and imported prebuilts.
+
+### Custom PC assembly is different
+
+The custom PC Builder must retain these choices:
+
+- Minimum Assembly — A$100.
+- Medium Assembly — A$150.
+- Full Assembly and Testing — A$250.
+
+Never confuse prebuilt assembly rules with custom PC assembly rules.
+
+---
+
+# 6. ASSEMBLY PRICING AND CHECKOUT
+
+Make assembly pricing clear across the entire website.
+
+Use the following exact packages:
+
+| Package | Price |
+|---|---:|
+| Minimum Assembly | A$100 |
+| Medium Assembly | A$150 |
+| Full Assembly and Testing | A$250 |
+
+Explain what each package includes.
+
+Customers using the custom PC Builder must select an assembly package.
+
+Prebuilt customers must automatically receive Full Assembly and Testing, already included in the prebuilt price.
+
+Ensure the correct assembly information appears in:
+
+- Product pages.
+- PC Builder.
+- Prebuilt pages.
+- Cart.
+- Checkout.
+- Order records.
+- Admin dashboard.
+- Confirmation emails.
+
+Never add assembly twice.
+
+Do not modify existing confirmed orders or accepted quotes.
+
+---
+
+# 7. PERIPHERALS REMINDER
+
+Customers sometimes forget that a PC tower does not automatically include peripherals.
+
+Show this reminder when entering the prebuilt purchasing process or custom PC Builder, and again before adding the PC to the cart if the customer has not acknowledged it during the current build session.
+
+Use this wording:
+
+**Before adding your PC to cart!**
+
+Have you remembered your peripherals?
+
+Your custom-built or prebuilt PC includes the tower computer only. Peripherals are NOT included:
+
+- Monitor
+- Keyboard
+- Mouse
+- Headphones
+- Microphone
+
+These items must be added or purchased separately.
+
+Confirm below if you already have them or have budgeted for them, or click NO, I DIDN'T FACTOR IT IN for help choosing peripherals without losing your PC.
+
+**Buttons:**
+- NO, I DIDN'T FACTOR IT IN
+- YES, I UNDERSTAND
+
+Behaviour:
+
+- YES records acknowledgement and continues.
+- NO opens the peripheral selection area.
+- Preserve the existing PC build.
+- Allow customers to add peripherals.
+- Do not force customers to purchase peripherals.
+
+---
+
+# 8. REPAIR BOOKING SYSTEM
+
+Improve the repair booking process.
+
+Customers should be able to submit repair requests with:
+
+- Name.
+- Email address.
+- Phone number.
+- Device type.
+- Device model.
+- Description of the issue.
+- Preferred contact method.
+- Relevant additional information.
+
+Validate required fields.
+
+Show a clear confirmation after successful submission.
+
+Save repair requests to Firestore.
+
+Do not show a successful submission message unless the record was actually saved.
+
+---
+
+# 9. REPAIR TRACKING — NO TRACKING TOKEN
+
+I DO NOT WANT CUSTOMERS TO NEED A TRACKING TOKEN.
+
+Customers should enter their repair reference number only.
+
+Remove the requirement for a separate tracking token throughout the customer tracking process.
+
+### Customer tracking
+
+Allow customers to enter their repair reference and view limited repair information:
+
+- Repair reference.
+- Device type.
+- Date received.
+- Current repair status.
+- Latest customer-safe update.
+
+Do not expose:
+- Customer email addresses.
+- Phone numbers.
+- Home addresses.
+- Private admin notes.
+- Internal staff information.
+- Other customers' records.
+
+Use unpredictable, unique repair references.
+
+Add sensible rate limiting and prevent customers from browsing or listing repair records.
+
+Do not expose sensitive customer data simply because someone knows a reference number.
+
+### Repair statuses
+
+Use these exact statuses:
+
+1. Received.
+2. Diagnosing.
+3. Awaiting Customer Approval.
+4. Repairing.
+5. Waiting for Parts.
+6. Ready for Collection or Return.
+7. Completed.
+8. Cancelled.
+
+Admin users must be able to update statuses and add customer-safe progress updates.
+
+---
+
+# 10. REPAIR ADMINISTRATION
+
+The admin dashboard should allow authorised staff to:
+
+- View repair requests.
+- Search by repair reference.
+- Filter by status.
+- View customer and device information.
+- Update repair status.
+- Add customer-safe progress updates.
+- Add private internal notes.
+- Record parts required.
+- Record repair costs.
+- Record payment status.
+- Record collection or return information.
+- Manage callbacks.
+- View repair history.
+
+Private notes must never appear in customer tracking.
+
+Keep existing working admin permissions and authentication.
+
+---
+
+# 11. REPAIR CONFIRMATION EMAILS
+
+After a repair request has been successfully saved, send a confirmation email.
+
+The email should contain:
+
+- QTR branding.
+- Customer name.
+- Repair reference.
+- Device information.
+- Repair description.
+- Confirmation that the request was received.
+- Instructions for tracking the repair.
+- QTR contact information.
+
+Important:
+
+- Only send or report success after the repair record has been saved.
+- Log email failures.
+- Allow administrators to retry failed emails.
+- Prevent accidental duplicate confirmation emails.
+- Email must work independently of SMS.
+
+Do not require Twilio.
+
+---
+
+# 12. EMAIL AND NOTIFICATION SYSTEM
+
+Build a reliable notification system.
+
+Support email notifications for:
+
+- Repair request received.
+- Repair status changes where appropriate.
+- Customer approval required.
+- Repair ready for collection.
+- Repair completed.
+- Relevant order confirmations.
+
+Use the existing configured email infrastructure where available.
+
+SMS must remain optional.
+
+Do not make the website fail because SMS credentials are missing.
+
+If no SMS provider is configured, disable SMS gracefully and clearly report that in admin.
+
+Never invent successful delivery.
+
+---
+
+# 13. CENTRE COM PRICE MONITORING
+
+Create a reliable supplier price and stock monitoring system.
+
+The intended schedule is daily at 6:00 AM Australia/Melbourne time, with an administrator option to change the schedule.
+
+Also provide a manual Run Now button.
+
+The system should:
+
+- Check the exact Centre Com SKU.
+- Compare supplier prices.
+- Check stock availability where authorised.
+- Save price history.
+- Record stock changes.
+- Record timestamps.
+- Log failures.
+- Retry temporary failures.
+- Show the last successful update.
+- Produce an admin report.
+
+### Automatic QTR pricing
+
+Use markup percentage on supplier cost.
+
+Support:
+- A configurable default markup percentage.
+- Product-specific markup overrides.
+- GST-aware price calculations.
+- Clear cost and selling-price breakdowns.
+- Price history.
+
+Do not invent a markup percentage if one has not been configured.
+
+Do not automatically change prices when the supplier product match is uncertain.
+
+Preserve accepted quotes and existing confirmed orders.
+
+Ensure price updates reach the product catalogue and PC Builder.
+
+---
+
+# 14. SHOPPING CART AND CHECKOUT
+
+Ensure the entire purchasing process works.
+
+Customers must be able to:
+
+- Add products.
+- Remove products.
+- Change quantities.
+- View product images.
+- View individual prices.
+- View totals.
+- View assembly pricing.
+- View applicable delivery charges.
+- Continue to checkout.
+
+The cart must preserve the selected PC build and all component information.
+
+Recheck prices and availability before checkout.
+
+Clearly communicate when an item is unavailable or its price has changed.
+
+Prevent duplicate assembly charges.
+
+Prevent checkout of confirmed incompatible PC builds.
+
+Do not create fake payment success states.
+
+Use the existing payment system where configured. If a payment integration is not configured, clearly identify that limitation rather than pretending payments work.
+
+---
+
+# 15. CUSTOMER ACCOUNTS
+
+Inspect and improve the customer account experience.
+
+Where the existing architecture supports it, allow customers to:
+
+- View orders.
+- View order details.
+- View repair references.
+- View repair progress.
+- Save PC builds.
+- Resume saved builds.
+- Update account details.
+- View relevant notifications.
+
+Protect customer information.
+
+Customers must only access their own private account records.
+
+---
+
+# 16. ADMIN DASHBOARD
+
+Improve the existing admin dashboard.
+
+Provide clear sections for:
+
+- Overview.
+- Repairs.
+- Customers.
+- Orders.
+- Products.
+- Product imports.
+- Centre Com price monitoring.
+- Price history.
+- Prebuilt PCs.
+- PC Builder data.
+- Saved builds where appropriate.
+- Assembly selections.
+- Email delivery logs.
+- Notification configuration.
+- Callback management.
+- Business settings.
+- Error logs.
+
+Use useful search, filters and sorting.
+
+Make important failures and incomplete tasks visible.
+
+Keep private information restricted to authorised administrators.
+
+Do not weaken existing authentication or role checks.
+
+---
+
+# 17. DATABASE AND DATA INTEGRITY
+
+Inspect the existing Firestore structure before making changes.
+
+Preserve existing records.
+
+Use consistent data structures for:
+
+- Products.
+- Product categories.
+- Product specifications.
+- Product images.
+- Supplier SKUs.
+- Price history.
+- Stock history.
+- Prebuilt PCs.
+- Custom builds.
+- Build components.
+- Repair requests.
+- Repair updates.
+- Customers.
+- Orders.
+- Assembly packages.
+- Email logs.
+- Notification settings.
+
+Use appropriate database rules and server-side validation.
+
+Avoid duplicate records.
+
+Avoid destructive migrations.
+
+Do not delete existing customer records, orders, repairs, reviews or business settings.
+
+If a schema change is necessary, make it safely and preserve existing data.
+
+---
+
+# 18. SECURITY AND RELIABILITY
+
+Review the project for:
+
+- Exposed API keys.
+- Exposed Firebase credentials or secrets.
+- Insecure admin routes.
+- Incorrect Firestore permissions.
+- Unprotected private customer data.
+- Unsafe public repair lookups.
+- Missing server-side validation.
+- Duplicate order submissions.
+- Duplicate emails.
+- Incorrect pricing calculations.
+- Broken authentication.
+- Unhandled errors.
+
+Never put private server credentials in frontend code.
+
+Do not introduce a tracking token requirement.
+
+Use secure server-side operations wherever necessary.
+
+---
+
+# 19. TESTING AND QUALITY CONTROL
+
+Do not finish after making visual changes.
+
+Run actual tests.
+
+### Website tests
+- Every page loads.
+- Navigation works.
+- Buttons work.
+- Forms validate correctly.
+- Mobile layouts work.
+- Images load.
+- No broken links.
+- No major console errors.
+
+### PC Builder tests
+- Every component category works.
+- Search works.
+- Filters work.
+- Sorting works.
+- Components can be selected and replaced.
+- Compatibility checks work.
+- Incompatible components are correctly identified.
+- Build totals calculate correctly.
+- Multiple drives and fans work.
+- Saved builds can be resumed.
+- Build templates work.
+- Product images match the exact products.
+- Cart receives the correct build.
+
+### Prebuilt tests
+- Every prebuilt automatically includes Full Assembly and Testing.
+- No assembly-selection question appears.
+- No extra A$250 charge is added.
+- Assembly is correctly saved in the order record.
+- Assembly appears correctly in the admin dashboard and confirmation email.
+
+### Repair tests
+- Repair submission works.
+- Repair records save correctly.
+- Reference-only tracking works.
+- Customer data remains private.
+- Status updates work.
+- Confirmation emails work.
+- Failed emails are logged.
+- Admin repair management works.
+
+### Pricing tests
+- Assembly pricing is correct.
+- Product totals are correct.
+- Price updates work.
+- No duplicate charges occur.
+- Existing confirmed orders remain unchanged.
+
+Run the available build, lint and automated tests.
+
+Fix errors introduced by your changes.
+
+Do not report a feature as working just because the page loads.
+
+---
+
+# 20. IMPLEMENTATION PRIORITIES
+
+Work in this order:
+
+**Priority 1 — PC Builder**
+- Complete the component-selection experience.
+- Implement compatibility checking.
+- Connect the product catalogue.
+- Add live build totals.
+- Add save and resume.
+- Implement cart integration.
+
+**Priority 2 — Prebuilt PCs**
+- Fix the assembly-selection bug.
+- Automatically include Full Assembly and Testing.
+- Prevent duplicate assembly charges.
+- Improve prebuilt product pages.
+
+**Priority 3 — Centre Com catalogue**
+- Expand product coverage.
+- Verify product information.
+- Fix genuine product images.
+- Implement product imports.
+- Implement price and stock history.
+
+**Priority 4 — Whole website**
+- Inspect every page.
+- Recreate and improve the reference QTR website.
+- Fix broken functionality.
+- Improve design and mobile responsiveness.
+
+**Priority 5 — Repairs**
+- Fix repair submission.
+- Implement reference-only tracking.
+- Improve admin repair management.
+- Implement confirmation emails.
+
+**Priority 6 — Admin, notifications and final testing**
+- Improve admin tools.
+- Complete email handling.
+- Keep SMS optional.
+- Test the entire system.
+
+You may work on independent tasks in parallel where safe, but do not skip dependencies or compromise data integrity.
+
+---
+
+# 21. IMPORTANT WORKING INSTRUCTIONS
+
+I want actual implementation, not just a report telling me what could be done.
+
+For each task:
+
+1. Inspect the existing implementation.
+2. Identify the problem.
+3. Make the required changes.
+4. Test the changes.
+5. Fix any errors.
+6. Report the result.
+
+Do not waste time repeatedly explaining the plan.
+
+Do not rebuild features that already work correctly.
+
+Do not use fake products, fake prices, fake stock information, fake compatibility results or placeholder functionality presented as complete.
+
+If a feature cannot be completed because an external service, supplier feed, API or credential is unavailable:
+
+- Complete everything possible without it.
+- Implement a safe fallback.
+- Explain exactly what is missing.
+- Do not block unrelated development.
+
+### Progress reporting
+
+Keep a clear list of:
+
+- Completed tasks.
+- Partially completed tasks.
+- Remaining tasks.
+- Errors found.
+- Errors fixed.
+- Tests passed.
+- External dependencies.
+- Features that still need my input.
+
+If you reach a usage or credit limit, finish the current safe task, save all changes, ensure the project remains in a working state and provide a detailed progress report.
+
+Do not leave half-finished changes that break the website.
+
+If you cannot finish the entire project in one run, complete the highest-priority working improvements first and clearly identify what remains.
+
+---
+
+# FINAL EXPECTATION
+
+I want QTR to become a professional, fully functional PC building and computer repair website.
+
+The PC Builder is the main priority. It should combine PCPartPicker-style compatibility and build-planning features with Centre Com-style product browsing and component selection.
+
+The entire website must connect to the existing QTR database and systems.
+
+The prebuilt assembly bug must be fixed: every prebuilt automatically includes Full Assembly and Testing, with no assembly-selection question and no duplicate A$250 charge.
+
+The repair system must use repair references only, without tracking tokens.
+
+The product catalogue must contain more genuine Centre Com products with correct images.
+
+Most importantly, **do not just make the website look finished. Make the features actually work, test them and report honestly what is complete.**

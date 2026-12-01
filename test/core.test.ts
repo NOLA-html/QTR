@@ -49,12 +49,18 @@ test('3-tier assembly packages pricing & legacy "fast" normalization', () => {
   const customPackages: AssemblyPackage[] = DEFAULT_ASSEMBLY_PACKAGES.map((pkg) =>
     pkg.id === 'medium' ? { ...pkg, price: 175 } : pkg
   );
-  const eclipse = THREE_CUSTOM_PCS[0];
-  const calc = calculatePcOrderPricing(eclipse, 'medium', 'express', DEFAULT_SHIPPING_CONFIG, customPackages);
+  const customBuild = { ...THREE_CUSTOM_PCS[0], id: 'custom-pc-builder', name: 'Custom Build' };
+  const calc = calculatePcOrderPricing(customBuild, 'medium', 'express', DEFAULT_SHIPPING_CONFIG, customPackages);
   assert.equal(calc.buildServiceId, 'medium');
   assert.equal(calc.buildServicePrice, 175);
-  assert.equal(calc.subtotalBeforeDelivery, eclipse.basePrice + 175);
-  assert.equal(calc.finalTotal, eclipse.basePrice + 175 + DEFAULT_SHIPPING_CONFIG.expressPrice);
+  assert.equal(calc.subtotalBeforeDelivery, customBuild.basePrice + 175);
+  assert.equal(calc.finalTotal, customBuild.basePrice + 175 + DEFAULT_SHIPPING_CONFIG.expressPrice);
+
+  const prebuiltCalc = calculatePcOrderPricing(THREE_CUSTOM_PCS[0], 'minimum', 'pickup', DEFAULT_SHIPPING_CONFIG, customPackages);
+  assert.equal(prebuiltCalc.buildServiceId, 'full');
+  assert.equal(prebuiltCalc.buildServicePrice, 0);
+  assert.equal(prebuiltCalc.partsAndWindowsPrice, THREE_CUSTOM_PCS[0].basePrice + 250);
+  assert.equal(prebuiltCalc.finalTotal, THREE_CUSTOM_PCS[0].basePrice + 250);
 });
 
 test('13-stage order pipeline & legacy stage normalization', () => {

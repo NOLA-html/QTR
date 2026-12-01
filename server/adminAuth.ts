@@ -78,14 +78,14 @@ export interface TokenVerificationResult {
   status: 200 | 401 | 403;
   email?: string;
   uid?: string;
+  name?: string;
   error?: string;
 }
 
-export function verifyFirebaseTokenWithKey(
+export function verifyFirebaseCustomerTokenWithKey(
   token: string,
   publicKeyPemOrCert: string,
   expectedProjectId: string,
-  allowedAdminEmail: string,
   nowSeconds: number = Math.floor(Date.now() / 1000)
 ): TokenVerificationResult {
   const decoded = decodeJwtParts(token);
@@ -136,27 +136,46 @@ export function verifyFirebaseTokenWithKey(
     return {
       valid: false,
       status: 403,
-      error: 'A verified Google account is required to access QTR Admin.'
-    };
-  }
-
-  const tokenEmail = payload.email.trim().toLowerCase();
-  const normalizedAllowed = allowedAdminEmail.trim().toLowerCase();
-
-  if (tokenEmail !== normalizedAllowed) {
-    return {
-      valid: false,
-      status: 403,
-      error: `Access denied for ${tokenEmail}. Only authorized QTR staff accounts may access this portal.`
+      error: 'A verified Google email address is required.'
     };
   }
 
   return {
     valid: true,
     status: 200,
-    email: tokenEmail,
-    uid: payload.sub
+    email: payload.email.trim().toLowerCase(),
+    uid: payload.sub,
+    name: typeof payload.name === 'string' ? payload.name.trim() : undefined
   };
+}
+
+export function verifyFirebaseTokenWithKey(
+  token: string,
+  publicKeyPemOrCert: string,
+  expectedProjectId: string,
+  allowedAdminEmail: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000)
+): TokenVerificationResult {
+  const baseCheck = verifyFirebaseCustomerTokenWithKey(
+    token,
+    publicKeyPemOrCert,
+    expectedProjectId,
+    nowSeconds
+  );
+  if (!baseCheck.valid || !baseCheck.email) {
+    return baseCheck;
+  }
+
+  const normalizedAllowed = allowedAdminEmail.trim().toLowerCase();
+  if (baseCheck.email !== normalizedAllowed) {
+    return {
+      valid: false,
+      status: 403,
+      error: `Access denied for ${baseCheck.email}. Only authorized QTR staff accounts may access this portal.`
+    };
+  }
+
+  return baseCheck;
 }
 
 async function fetchGooglePublicCerts(): Promise<Record<string, string>> {
@@ -209,6 +228,27 @@ export async function verifyFirebaseAdminIdToken(token: string): Promise<TokenVe
   );
 }
 
+export async function verifyFirebaseCustomerIdToken(token: string): Promise<TokenVerificationResult> {
+  const decoded = decodeJwtParts(token);
+  if (!decoded || typeof decoded.header?.kid !== 'string') {
+    return { valid: false, status: 401, error: 'Invalid or missing Firebase ID token.' };
+  }
+
+  const certs = await fetchGooglePublicCerts();
+  let cert = certs[decoded.header.kid];
+  if (!cert) {
+    certCache = null;
+    const freshCerts = await fetchGooglePublicCerts();
+    cert = freshCerts[decoded.header.kid];
+  }
+
+  if (!cert) {
+    return { valid: false, status: 401, error: 'Signing key not recognized. Please sign in again.' };
+  }
+
+  return verifyFirebaseCustomerTokenWithKey(token, cert, getExpectedProjectId());
+}
+
 export function extractBearerToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
   if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
@@ -228,6 +268,18 @@ export async function checkAdminAuth(req: Request): Promise<TokenVerificationRes
     };
   }
   return verifyFirebaseAdminIdToken(bearer);
+}
+
+export async function checkCustomerAuth(req: Request): Promise<TokenVerificationResult> {
+  const bearer = extractBearerToken(req);
+  if (!bearer) {
+    return {
+      valid: false,
+      status: 401,
+      error: 'Sign in required. Please sign in with your Google account to view your QTR records.'
+    };
+  }
+  return verifyFirebaseCustomerIdToken(bearer);
 }
 
 export async function verifyAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -264,6 +316,31 @@ export async function verifyAdmin(req: Request, res: Response, next: NextFunctio
     res.status(401).json({
       success: false,
       error: 'Failed to verify Google authentication session. Please sign in again.'
+    });
+  }
+}
+
+export async function verifyCustomer(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await checkCustomerAuth(req);
+    if (!result.valid || !result.email) {
+      res.status(result.status).json({
+        success: false,
+        error: result.error || 'Authentication required'
+      });
+      return;
+    }
+    (req as any).customerUser = {
+      email: result.email,
+      uid: result.uid,
+      name: result.name
+    };
+    next();
+  } catch (err: any) {
+    console.error('Customer token verification error:', err);
+    res.status(401).json({
+      success: false,
+      error: 'Failed to verify Google sign-in session. Please sign in again.'
     });
   }
 }

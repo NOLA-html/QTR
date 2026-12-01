@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { THREE_CUSTOM_PCS, formatAud, calculatePcOrderPricing, DEFAULT_SHIPPING_CONFIG, BUILD_SERVICES } from '../src/utils/pricing.ts';
 import { BUILDER_PARTS, BUILDER_CATEGORIES, getPartsByCategory, BuilderPart } from '../src/data/builderCatalog.ts';
 import { evaluateBuildCompatibility } from '../src/utils/compatibility.ts';
+import { BUILD_TEMPLATES, resolveBuildTemplate } from '../src/data/buildTemplates.ts';
 
 describe('Custom PC Pricing and Invariants', () => {
   test('Exact base prices of the three custom PCs must be preserved', () => {
@@ -19,18 +20,25 @@ describe('Custom PC Pricing and Invariants', () => {
     assert.equal(overdrive.basePrice, 3743.0, 'OVERDRIVE must be exactly $3,743.00 AUD');
   });
 
-  test('Pricing calculation correctly applies build services and delivery', () => {
+  test('Pricing calculation distinguishes included prebuilt assembly vs selectable custom build tiers', () => {
     const overdrive = THREE_CUSTOM_PCS.find((p) => p.id === 'overdrive')!;
+    const prebuiltNormal = calculatePcOrderPricing(overdrive, 'fast', 'normal', DEFAULT_SHIPPING_CONFIG);
+    assert.equal(prebuiltNormal.partsAndWindowsPrice, 3743.0 + 250.0);
+    assert.equal(prebuiltNormal.buildServiceId, 'full');
+    assert.equal(prebuiltNormal.buildServicePrice, 0);
+    assert.equal(prebuiltNormal.deliveryPrice, 25.0);
+    assert.equal(prebuiltNormal.finalTotal, 3743.0 + 250.0 + 25.0);
 
-    // Test Fast Build ($100) + Normal Delivery ($25)
-    const fastNormal = calculatePcOrderPricing(overdrive, 'fast', 'normal', DEFAULT_SHIPPING_CONFIG);
+    const customBuild = { ...overdrive, id: 'custom-pc-builder' };
+    // Test Fast/Minimum Build ($100) + Normal Delivery ($25)
+    const fastNormal = calculatePcOrderPricing(customBuild, 'fast', 'normal', DEFAULT_SHIPPING_CONFIG);
     assert.equal(fastNormal.partsAndWindowsPrice, 3743.0);
     assert.equal(fastNormal.buildServicePrice, 100.0);
     assert.equal(fastNormal.deliveryPrice, 25.0);
     assert.equal(fastNormal.finalTotal, 3743.0 + 100.0 + 25.0);
 
     // Test Full Build ($250) + Express Delivery ($49)
-    const fullExpress = calculatePcOrderPricing(overdrive, 'full', 'express', DEFAULT_SHIPPING_CONFIG);
+    const fullExpress = calculatePcOrderPricing(customBuild, 'full', 'express', DEFAULT_SHIPPING_CONFIG);
     assert.equal(fullExpress.partsAndWindowsPrice, 3743.0);
     assert.equal(fullExpress.buildServicePrice, 250.0);
     assert.equal(fullExpress.deliveryPrice, 49.0);
@@ -264,5 +272,53 @@ describe('evaluateBuildCompatibility Engine', () => {
     });
     assert.equal(aioReport.checks.find((c) => c.id === 'cooler-radiator-clearance')?.status, 'fail');
   });
-});
 
+  test('Validates multi-storage M.2 slot overflow, fan mount overflow, single-channel RAM, and 10 build templates', () => {
+    const mobo2M2 = mkPart({
+      id: 'mb-2m2',
+      name: 'B850M 2x M.2',
+      category: 'motherboard',
+      socket: 'AM5',
+      ramType: 'DDR5',
+      formFactor: 'Micro-ATX',
+      specs: { m2_slots: '2', memory_slots: '2', max_memory_gb: '128' }
+    });
+    const nvme1 = mkPart({ id: 'ssd-1', name: 'NVMe 1TB', category: 'storage', storageType: 'M.2 NVMe', wattage: 8 });
+    const nvme2 = mkPart({ id: 'ssd-2', name: 'NVMe 2TB', category: 'storage', storageType: 'M.2 NVMe', wattage: 8 });
+    const nvme3 = mkPart({ id: 'ssd-3', name: 'NVMe 4TB', category: 'storage', storageType: 'M.2 NVMe', wattage: 8 });
+
+    const overflowReport = evaluateBuildCompatibility(
+      { cpu: validCpu, motherboard: mobo2M2, ram: validRam, gpu: validGpu, storage: nvme1, cooler: validCooler, case: validCase, psu: validPsu },
+      BUILDER_PARTS,
+      { extraStorage: [nvme2, nvme3] }
+    );
+    assert.equal(overflowReport.status, 'RED');
+    assert.equal(overflowReport.checks.find((c) => c.id === 'storage-slots')?.status, 'fail');
+
+    const fanSingle = mkPart({
+      id: 'fan-1pk',
+      name: '120mm Fan',
+      category: 'fans',
+      wattage: 4
+    });
+    const limitedCase = mkPart({
+      ...validCase,
+      specs: { fan_mounts_total: '4' }
+    });
+    const fanOverflow = evaluateBuildCompatibility(
+      { cpu: validCpu, motherboard: validMobo, ram: validRam, gpu: validGpu, storage: validStorage, cooler: validCooler, case: limitedCase, psu: validPsu },
+      BUILDER_PARTS,
+      { fans: [{ part: fanSingle, quantity: 6 }] }
+    );
+    assert.equal(fanOverflow.status, 'RED');
+    assert.equal(fanOverflow.checks.find((c) => c.id === 'case-fans-capacity')?.status, 'fail');
+
+    assert.equal(BUILD_TEMPLATES.length, 10);
+    for (const tpl of BUILD_TEMPLATES) {
+      const resolved = resolveBuildTemplate(tpl, BUILDER_PARTS);
+      assert.equal(resolved.resolvedCount, 9, `Template ${tpl.id} must resolve all 9 core slots from verified published parts`);
+      const tplCompat = evaluateBuildCompatibility(resolved.selectedParts, BUILDER_PARTS);
+      assert.notEqual(tplCompat.status, 'RED', `Template ${tpl.id} must not be RED (${tplCompat.issues.join('; ')})`);
+    }
+  });
+});

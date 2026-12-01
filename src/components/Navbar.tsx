@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowRight, ShoppingCart, Lock, Menu, X } from 'lucide-react';
+import { ArrowRight, ShoppingCart, Lock, Menu, X, User } from 'lucide-react';
 import { useCart } from '../context/CartContext.tsx';
 
 interface NavbarProps {
@@ -125,6 +125,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
             </a>
 
             <a
+              href="/account"
+              onClick={(e) => handleLinkClick(e, 'account')}
+              className={`hidden h-11 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold transition sm:flex ${
+                currentPage === 'account'
+                  ? 'bg-sky-50 text-brand-blue'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-navy'
+              }`}
+            >
+              <User className="w-[14px] h-[14px]" />
+              <span>Account</span>
+            </a>
+
+            <a
               href="/admin"
               onClick={(e) => handleLinkClick(e, 'admin')}
               className={`hidden h-11 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold transition sm:flex ${
@@ -196,6 +209,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
                       {totalItemCount}
                     </span>
                   )}
+                </a>
+                <a
+                  href="/account"
+                  onClick={(e) => handleLinkClick(e, 'account')}
+                  className="flex h-11 items-center gap-2 rounded-md px-3 text-[14px] font-medium text-slate-700 hover:bg-slate-50 hover:text-navy"
+                >
+                  <User className="w-4 h-4 text-brand-blue" />
+                  Customer account
                 </a>
                 <a
                   href="/admin"

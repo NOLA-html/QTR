@@ -200,18 +200,18 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
   const openConfirmationEmailDraft = () => {
     const trackingUrl =
       repair.confirmationEmail?.trackingUrl ||
-      `${window.location.origin}/track?ref=${encodeURIComponent(repair.referenceNumber)}&token=${encodeURIComponent(repair.trackingToken || '')}`;
+      `${window.location.origin}/track?ref=${encodeURIComponent(repair.referenceNumber)}`;
     setEmailKind('confirmation');
-    setEmailSubject(repair.confirmationEmail?.subject || 'Your QTR Repair Request Has Been Received');
+    setEmailSubject(repair.confirmationEmail?.subject || 'QTR — Your Repair Request Has Been Received');
     setEmailBody(
       repair.confirmationEmail?.body ||
-        `Hi ${repair.customerName},\n\nThank you for submitting your repair request (${repair.referenceNumber}) with Qwick Tech Repairs.\n\nTrack your repair anytime:\n${trackingUrl.startsWith('http') ? trackingUrl : `${window.location.origin}${trackingUrl}`}\n\nRegards,\nQwick Tech Repairs (QTR)\n25 Emma St, Caulfield South VIC 3162\n0493 711 832`
+        `Hello ${repair.customerName},\n\nThank you for submitting your repair request with Qwick Tech Repairs (QTR).\n\nRepair Reference: ${repair.referenceNumber}\nDevice: ${repair.deviceType} — ${repair.manufacturerAndModel}\nIssue: ${repair.repairCategory}\nStatus: Received\n\nTrack your repair anytime:\n${trackingUrl.startsWith('http') ? trackingUrl : `${window.location.origin}${trackingUrl}`}\n\nRegards,\nQwick Tech Repairs (QTR)\n25 Emma St, Caulfield South VIC 3162\n0493 711 832`
     );
     setAllowResend(false);
   };
 
   const openStatusEmailDraft = () => {
-    const trackingUrl = `${window.location.origin}/track?ref=${encodeURIComponent(repair.referenceNumber)}&token=${encodeURIComponent(repair.trackingToken || '')}`;
+    const trackingUrl = `${window.location.origin}/track?ref=${encodeURIComponent(repair.referenceNumber)}`;
     setEmailKind('status_update');
     setEmailSubject(`QTR Repair Update (${repair.referenceNumber}): ${status}`);
     setEmailBody(

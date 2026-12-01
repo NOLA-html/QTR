@@ -160,9 +160,9 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <div>
                 <ShieldCheck className="w-[15px] h-[15px] text-cyan-400" />
                 <p className="mt-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                  Assembly fee
+                  Assembly
                 </p>
-                <p className="mt-1 font-heading text-[13.5px] font-bold text-white">A$150 once</p>
+                <p className="mt-1 font-heading text-[13.5px] font-bold text-white">3 tiers (A$100–A$250)</p>
               </div>
               <div>
                 <Wrench className="w-[15px] h-[15px] text-cyan-400" />
@@ -359,14 +359,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   <div className="mt-auto pt-5">
                     <div className="flex items-end justify-between gap-3">
                       <p className="font-heading text-[20px] font-extrabold leading-none text-navy">
-                        {formatAud(pc.basePrice)}
+                        {formatAud(pc.basePrice + 250)}
                       </p>
                       <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand-blue">
                         Details <ArrowRight className="w-[13px] h-[13px]" />
                       </span>
                     </div>
-                    <p className="mt-1.5 text-[11.5px] leading-snug text-slate-600">
-                      Labour and delivery calculated at checkout.
+                    <p className="mt-1.5 text-[11.5px] font-semibold leading-snug text-emerald-700">
+                      Full Assembly &amp; Testing included · Delivery selected at checkout
                     </p>
                   </div>
                 </div>
@@ -467,7 +467,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </a>
               <p className="flex items-center gap-2 text-[12.5px] text-slate-600">
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
-                A$150 assembly and testing, applied once
+                Minimum (A$100), Medium (A$150) &amp; Full (A$250) tiers, applied once per custom build
               </p>
             </div>
           </div>

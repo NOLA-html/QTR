@@ -20,10 +20,12 @@ import {
 import { useCart } from '../context/CartContext.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
 import {
+  ASSEMBLY_INCLUDED_VALUE_AUD,
   formatAud,
+  isPrebuiltPc,
   resolveAssemblyPackage
 } from '../utils/pricing.ts';
-import { isVerifiedNonPlaceholderImage } from '../data/builderCatalog.ts';
+import { ProductImageWithPreview } from '../components/ProductImageWithPreview.tsx';
 import { AddToCalendarButton } from '../components/AddToCalendarButton.tsx';
 import { ServiceDisclaimerModal } from '../components/ServiceDisclaimerModal.tsx';
 import {
@@ -99,13 +101,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [copiedRef, setCopiedRef] = useState(false);
 
   const activeBuildService = resolveAssemblyPackage(buildServiceId, assemblyPackages);
+  const isPrebuilt = Boolean(cartItem && isPrebuiltPc(cartItem.pc.id));
   const pcQty = cartItem ? cartItem.quantity : 0;
-  const pcPartsSubtotal = cartItem ? cartItem.pc.basePrice * pcQty : 0;
+  const pcUnitPrice = cartItem
+    ? isPrebuilt
+      ? cartItem.pc.basePrice + ASSEMBLY_INCLUDED_VALUE_AUD
+      : cartItem.pc.basePrice
+    : 0;
+  const pcPartsSubtotal = pcUnitPrice * pcQty;
   const componentsSubtotal = componentItems.reduce(
     (sum, item) => sum + item.part.price * item.quantity,
     0
   );
-  const buildServicePrice = cartItem ? activeBuildService.price : 0;
+  const buildServicePrice = cartItem && !isPrebuilt ? activeBuildService.price : 0;
   const deliveryPrice =
     deliveryMethodId === 'pickup'
       ? 0
@@ -198,7 +206,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           price: item.part.price,
           quantity: item.quantity
         })),
-        buildServiceId: cartItem ? activeBuildService.id : 'minimum',
+        buildServiceId: cartItem ? (isPrebuilt ? 'full' : activeBuildService.id) : 'minimum',
         deliveryMethodId,
         paymentMethod: 'card',
         notes: notes.trim() || undefined,
@@ -524,9 +532,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
                 {cartItem && (
                   <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
+                    {cartItem.pc.image && (
+                      <ProductImageWithPreview
+                        src={cartItem.pc.image}
+                        alt={cartItem.pc.name}
+                        name={cartItem.pc.name}
+                        category={isPrebuilt ? 'Prebuilt PC' : 'Custom Build'}
+                        thumbnailClassName="h-14 w-14 object-contain rounded p-0.5"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-blue">
-                        {cartItem.pc.id === 'custom-pc-build' ? 'Custom build' : 'Prebuilt system'}
+                        {isPrebuilt ? 'Prebuilt system' : 'Custom build'}
                       </p>
                       <p className="mt-1 font-heading text-[14px] font-bold text-navy">
                         {cartItem.pc.name}
@@ -535,9 +552,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         {cartItem.pc.specsSummary?.cpu || cartItem.pc.tagline}
                         {cartItem.pc.specsSummary?.gpu ? ` · ${cartItem.pc.specsSummary.gpu}` : ''}
                       </p>
-                      <p className="mt-1 text-[11.5px] text-slate-600">
-                        Parts and Windows only — labour and delivery calculated at checkout.
-                      </p>
+                      {isPrebuilt ? (
+                        <p className="mt-1 text-[11.5px] font-semibold text-emerald-700">
+                          Includes Full Assembly &amp; Testing (A$250.00 value) and Windows licence where listed — no extra assembly charge.
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11.5px] text-slate-600">
+                          Parts and Windows only — select your custom assembly package below.
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-4 sm:flex-col sm:items-end">
@@ -582,13 +605,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                 {componentItems.map(({ part, quantity }) => (
                   <li key={part.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
-                    {isVerifiedNonPlaceholderImage(part.image) && (
-                      <img
-                        src={part.image}
-                        alt={part.name}
-                        className="h-12 w-12 shrink-0 rounded border border-slate-200 bg-white object-contain p-1"
-                      />
-                    )}
+                    <ProductImageWithPreview
+                      src={part.image}
+                      alt={part.name}
+                      name={part.name}
+                      category={part.category}
+                      specs={part.specs}
+                      thumbnailClassName="h-12 w-12 object-contain rounded p-1"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-blue">
                         {part.category} · {part.brand}
@@ -642,8 +666,27 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 ))}
               </ul>
 
-              {/* 3-Tier Build Service Selection (for PC systems) */}
-              {cartItem && (
+              {/* Prebuilt Included Assembly Banner OR Custom Build 3-Tier Package Selection */}
+              {cartItem && isPrebuilt && (
+                <section className="rounded-md border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="h-[16px] w-[16px] text-emerald-700" />
+                      <h2 className="font-heading text-[15px] font-bold text-emerald-950">
+                        Full Assembly &amp; Testing Included
+                      </h2>
+                    </div>
+                    <span className="font-heading text-[13px] font-extrabold text-emerald-800">
+                      Included (A$0.00 extra)
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-emerald-900">
+                    Every QTR prebuilt PC comes with Full Assembly &amp; Testing (A$250.00 value) already included in the system price — hidden cable routing, full boot &amp; component verification, thermal/stress stability testing, and real-game benchmarks.
+                  </p>
+                </section>
+              )}
+
+              {cartItem && !isPrebuilt && (
                 <section className="rounded-md border border-slate-200 bg-white p-4 sm:p-5">
                   <div className="flex items-center gap-2">
                     <Wrench className="h-[15px] w-[15px] text-brand-blue" />
@@ -652,7 +695,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </h2>
                   </div>
                   <p className="mt-1 text-[12px] leading-relaxed text-slate-600">
-                    One assembly package applies per PC build. It is never charged twice, and Windows setup (Options 2 &amp; 3) uses your included licence.
+                    One assembly package applies per custom PC build. It is never charged twice, and Windows setup (Options 2 &amp; 3) uses your included licence.
                   </p>
 
                   <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -878,7 +921,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <div className="space-y-2.5 p-4">
                   {cartItem && (
                     <div className="flex justify-between text-[12.5px] text-slate-600">
-                      <span>Parts and Windows</span>
+                      <span>{isPrebuilt ? 'Prebuilt PC (Parts, OS & Full Assembly)' : 'Parts and Windows'}</span>
                       <span className="font-semibold text-navy">{formatAud(pcPartsSubtotal)}</span>
                     </div>
                   )}
@@ -890,8 +933,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   )}
                   {cartItem && (
                     <div className="flex justify-between text-[12.5px] text-slate-600">
-                      <span>Build service ({activeBuildService.name})</span>
-                      <span className="font-semibold text-navy">{formatAud(buildServicePrice)}</span>
+                      <span>
+                        {isPrebuilt
+                          ? 'Full Assembly & Testing'
+                          : `Build service (${activeBuildService.name})`}
+                      </span>
+                      <span className={`font-semibold ${isPrebuilt ? 'text-emerald-700' : 'text-navy'}`}>
+                        {isPrebuilt ? 'Included (A$0.00)' : formatAud(buildServicePrice)}
+                      </span>
                     </div>
                   )}
                   <div className="flex justify-between text-[12.5px] text-slate-600">
@@ -913,8 +962,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-500">
-                    Labour and delivery calculated at checkout. Delivery is calculated at checkout
-                    from your delivery address and postcode.
+                    {isPrebuilt
+                      ? 'Prebuilt PCs include Full Assembly & Testing at no extra fee. Delivery is calculated from your delivery address and postcode.'
+                      : 'Custom assembly and delivery are calculated from your selected package and delivery address.'}
                   </p>
                 </div>
               </div>

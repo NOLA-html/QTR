@@ -20,6 +20,7 @@ import { ComputerServicePage } from './pages/ComputerServicePage.tsx';
 import { CheckoutPage } from './pages/CheckoutPage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { CalendarPage } from './pages/CalendarPage.tsx';
+import { AccountPage } from './pages/AccountPage.tsx';
 
 const PAGE_TO_PATH: Record<string, string> = {
   home: '/',
@@ -35,6 +36,7 @@ const PAGE_TO_PATH: Record<string, string> = {
   cart: '/cart',
   checkout: '/cart',
   admin: '/admin',
+  account: '/account',
   calendar: '/calendar',
   upgrades: '/upgrades',
   'how-it-works': '/how-it-works',
@@ -124,6 +126,9 @@ export default function App() {
         setPageParams({});
       } else if (effectiveRoute === 'admin') {
         setCurrentPage('admin');
+        setPageParams({});
+      } else if (effectiveRoute === 'account' || effectiveRoute === 'my-account') {
+        setCurrentPage('account');
         setPageParams({});
       } else {
         setCurrentPage('home');
@@ -276,6 +281,8 @@ export default function App() {
           )}
 
           {currentPage === 'admin' && <AdminPage />}
+
+          {currentPage === 'account' && <AccountPage onNavigate={navigate} />}
         </main>
 
         <Footer onNavigate={navigate} />

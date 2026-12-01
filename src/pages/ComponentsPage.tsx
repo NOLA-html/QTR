@@ -34,6 +34,7 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   const { addComponentToCart } = useCart();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'name'>('price_asc');
 
@@ -151,8 +152,22 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
     };
   }, [publishedParts]);
 
+  const subCategoryOptions = useMemo(() => {
+    if (selectedCategory === 'storage') {
+      return ['ALL', 'NVMe M.2', '2.5" SATA'];
+    }
+    if (selectedCategory === 'cooler') {
+      return ['ALL', 'Single-Tower Air', 'Dual-Tower Air', 'Liquid / AIO'];
+    }
+    if (selectedCategory === 'peripherals') {
+      return ['ALL', 'Monitors', 'Keyboards & Combos', 'Mice', 'Headsets & Audio', 'Controllers & Mats'];
+    }
+    return [];
+  }, [selectedCategory]);
+
   const hasActiveFilters =
     selectedCategory !== 'ALL' ||
+    subCategoryFilter !== 'ALL' ||
     searchQuery.trim() !== '' ||
     socketFilter !== 'ALL' ||
     ramTypeFilter !== 'ALL' ||
@@ -162,6 +177,7 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
 
   const clearAllFilters = () => {
     setSelectedCategory('ALL');
+    setSubCategoryFilter('ALL');
     setSearchQuery('');
     setSocketFilter('ALL');
     setRamTypeFilter('ALL');
@@ -177,6 +193,45 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   const filteredParts = useMemo(() => {
     let list = publishedParts.filter((p) => {
       if (selectedCategory !== 'ALL' && p.category !== selectedCategory) return false;
+      if (subCategoryFilter !== 'ALL') {
+        const hay = `${p.category} ${p.storageType || ''} ${p.coolerType || ''} ${p.name} ${Object.values(p.specs || {}).join(' ')}`.toLowerCase();
+        if (selectedCategory === 'storage') {
+          if (subCategoryFilter === 'NVMe M.2' && !(hay.includes('nvme') || hay.includes('m.2'))) return false;
+          if (subCategoryFilter === '2.5" SATA' && !(hay.includes('sata') || hay.includes('2.5'))) return false;
+        } else if (selectedCategory === 'cooler') {
+          if (subCategoryFilter === 'Single-Tower Air' && !(hay.includes('single') || (p.coolerType === 'air' && !hay.includes('dual')))) return false;
+          if (subCategoryFilter === 'Dual-Tower Air' && !hay.includes('dual')) return false;
+          if (subCategoryFilter === 'Liquid / AIO' && !(p.coolerType === 'aio_240' || p.coolerType === 'aio_360' || hay.includes('liquid') || hay.includes('aio'))) return false;
+        } else if (selectedCategory === 'peripherals') {
+          if (subCategoryFilter === 'Monitors' && !(p.category === 'monitor' || hay.includes('monitor'))) return false;
+          if (subCategoryFilter === 'Keyboards & Combos' && !(p.category === 'keyboard' || hay.includes('keyboard'))) return false;
+          if (subCategoryFilter === 'Mice' && !(p.category === 'mouse' || (hay.includes('mouse') && !hay.includes('mousepad')))) return false;
+          if (
+            subCategoryFilter === 'Headsets & Audio' &&
+            !(
+              p.category === 'headset' ||
+              p.category === 'microphone' ||
+              p.category === 'speakers' ||
+              hay.includes('headset') ||
+              hay.includes('speaker') ||
+              hay.includes('microphone')
+            )
+          ) {
+            return false;
+          }
+          if (
+            subCategoryFilter === 'Controllers & Mats' &&
+            !(
+              p.category === 'controller' ||
+              p.category === 'mousepad' ||
+              hay.includes('controller') ||
+              hay.includes('mousepad')
+            )
+          ) {
+            return false;
+          }
+        }
+      }
       if (socketFilter !== 'ALL') {
         const specSocket = p.socket || String(p.specs?.Socket || '');
         if (!specSocket.toUpperCase().includes(socketFilter.toUpperCase())) return false;
@@ -211,6 +266,7 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   }, [
     publishedParts,
     selectedCategory,
+    subCategoryFilter,
     socketFilter,
     ramTypeFilter,
     formFactorFilter,
@@ -573,7 +629,10 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                 <li>
                   <button
                     type="button"
-                    onClick={() => setSelectedCategory('ALL')}
+                    onClick={() => {
+                      setSelectedCategory('ALL');
+                      setSubCategoryFilter('ALL');
+                    }}
                     className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-[12.5px] transition ${
                       selectedCategory === 'ALL'
                         ? 'bg-sky-50 font-semibold text-brand-blue'
@@ -588,7 +647,10 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                   <li key={cat.category}>
                     <button
                       type="button"
-                      onClick={() => setSelectedCategory(cat.category)}
+                      onClick={() => {
+                        setSelectedCategory(cat.category);
+                        setSubCategoryFilter('ALL');
+                      }}
                       className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-[12.5px] transition ${
                         selectedCategory === cat.category
                           ? 'bg-sky-50 font-semibold text-brand-blue'
@@ -699,6 +761,28 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                   <option value="1200">Under A$1,200</option>
                 </select>
               </div>
+
+              {subCategoryOptions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                  <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Type:
+                  </span>
+                  {subCategoryOptions.map((subOpt) => (
+                    <button
+                      key={subOpt}
+                      type="button"
+                      onClick={() => setSubCategoryFilter(subOpt)}
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        subCategoryFilter === subOpt
+                          ? 'border-navy bg-navy text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {subOpt === 'ALL' ? 'All' : subOpt}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {hasActiveFilters && (
                 <div className="flex justify-end">

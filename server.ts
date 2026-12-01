@@ -49,12 +49,15 @@ import {
   DEFAULT_ASSEMBLY_PACKAGES,
   DEFAULT_SHIPPING_CONFIG,
   calculatePcOrderPricing,
-  resolveAssemblyPackage
+  resolveAssemblyPackage,
+  ASSEMBLY_INCLUDED_VALUE_AUD,
+  isPrebuiltPc
 } from './src/utils/pricing.ts';
 import { firebaseCentrecomService, type FirebaseProduct } from './server/firebaseCentrecomService.ts';
 import { prebuiltCatalogService } from './server/prebuiltCatalog.ts';
 import { BUILDER_PARTS, type BuilderPart } from './src/data/builderCatalog.ts';
-import { verifyAdmin, checkAdminAuth, getExpectedProjectId } from './server/adminAuth.ts';
+import { verifyAdmin, verifyCustomer, checkAdminAuth, getExpectedProjectId } from './server/adminAuth.ts';
+import { buildCustomerAccountOverview } from './server/customerAccountHelpers.ts';
 import { evaluateBuildCompatibility } from './src/utils/compatibility.ts';
 import {
   researchMotherboardSpecs,
@@ -78,8 +81,33 @@ import {
 } from './server/repairWorkflow.ts';
 import { getReadableDataPath, getWritableDataPath, isReadOnlyDeployment } from './server/storageDir.ts';
 import { isSmsConfigured, dispatchOptionalSms } from './server/smsService.ts';
+import { dispatchOptionalSmtpEmail } from './server/emailService.ts';
 
 dotenv.config();
+
+const TRACK_RATE_WINDOW_MS = 60_000;
+const trackRateBuckets = new Map<string, number[]>();
+
+function checkTrackRateLimit(req: Request, res: Response): boolean {
+  const maxReqs = Math.max(5, Number(process.env.QTR_TRACK_RATE_LIMIT_MAX || 45));
+  const ip =
+    (typeof req.headers['x-forwarded-for'] === 'string' && req.headers['x-forwarded-for'].split(',')[0].trim()) ||
+    req.ip ||
+    req.socket?.remoteAddress ||
+    'unknown';
+  const now = Date.now();
+  const recent = (trackRateBuckets.get(ip) || []).filter((ts) => now - ts < TRACK_RATE_WINDOW_MS);
+  if (recent.length >= maxReqs) {
+    res.status(429).json({
+      success: false,
+      error: 'Too many tracking requests. Please wait a minute before trying again.'
+    });
+    return false;
+  }
+  recent.push(now);
+  trackRateBuckets.set(ip, recent);
+  return true;
+}
 
 let aiClient: GoogleGenAI | null = null;
 if (process.env.GEMINI_API_KEY) {
@@ -322,7 +350,7 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
       res.status(400).json({ success: false, error: 'Customer name is required' });
       return;
     }
-    if (!email || !email.includes('@')) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
       res.status(400).json({ success: false, error: 'A valid email address is required' });
       return;
     }
@@ -348,7 +376,6 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
     const speed = serviceSpeed === 'Express' ? 'Express' : 'Regular';
     const expressFee = speed === 'Express' ? 15 : 0;
     const refNum = generateReferenceNumber('REP');
-    const trackingToken = crypto.randomBytes(8).toString('hex');
     const now = new Date().toISOString();
     const contactMethod: 'Email' | 'Phone' | 'SMS' =
       preferredContactMethod === 'Phone' ? 'Phone' : preferredContactMethod === 'SMS' ? 'SMS' : 'Email';
@@ -357,15 +384,23 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
     const originHeader =
       (typeof req.headers.origin === 'string' && req.headers.origin) ||
       (req.headers.host ? `${req.protocol || 'https'}://${req.headers.host}` : 'https://qtr.local');
-    const trackingPath = `/track?ref=${encodeURIComponent(refNum)}&token=${encodeURIComponent(trackingToken)}`;
+    const trackingPath = `/track?ref=${encodeURIComponent(refNum)}`;
     const trackingUrl = `${originHeader.replace(/\/$/, '')}${trackingPath}`;
+
+    const safeDeviceLabel =
+      manufacturerAndModel && String(manufacturerAndModel).trim() && String(manufacturerAndModel).trim() !== 'Not specified'
+        ? `${String(deviceType).trim()} — ${String(manufacturerAndModel).trim()}`
+        : String(deviceType).trim();
 
     const confirmationDraft = buildRepairConfirmationEmail({
       customerName: customerName.trim(),
       referenceNumber: refNum,
+      device: safeDeviceLabel,
+      issue: `${String(repairCategory).trim()} — ${problemDescription.trim()}`,
       trackingUrl
     });
 
+    const normalizedEmail = email.trim().toLowerCase();
     const db = readDatabase();
     let smsStatus: 'not_requested' | 'sent' | 'failed' | 'unconfigured' | 'blocked_opt_out' = 'not_requested';
     let smsMessage = '';
@@ -412,11 +447,18 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
       }
     }
 
+    const smtpRes = await dispatchOptionalSmtpEmail({
+      to: normalizedEmail,
+      subject: confirmationDraft.subject,
+      text: confirmationDraft.body
+    });
+    const emailRecordStatus: 'sent' | 'pending_dispatch' = smtpRes.ok ? 'sent' : 'pending_dispatch';
+
     const newRepair: RepairRequest = {
       id: `rep-${Date.now()}`,
       referenceNumber: refNum,
       customerName: customerName.trim(),
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       phone: phone ? phone.trim() : undefined,
       preferredContactMethod: contactMethod,
       smsOptIn: hasSmsConsent,
@@ -432,7 +474,6 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
       expressFee,
       additionalNotes: additionalNotes ? additionalNotes.trim() : undefined,
       status: 'Received',
-      trackingToken,
       stageHistory: [
         {
           stage: 'Received',
@@ -448,11 +489,14 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
         method: 'Pending'
       },
       confirmationEmail: {
-        status: 'pending_dispatch',
+        status: emailRecordStatus,
         subject: confirmationDraft.subject,
         body: confirmationDraft.body,
         trackingUrl: confirmationDraft.trackingUrl,
         queuedAt: now,
+        sentAt: smtpRes.ok ? now : null,
+        errorMessage: smtpRes.ok ? null : smtpRes.error || null,
+        gmailMessageId: smtpRes.messageId || null,
         notifiedStatuses: []
       },
       attachment: attachmentCheck.attachment,
@@ -469,13 +513,15 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
       success: true,
       message: 'Repair request submitted successfully!',
       referenceNumber: refNum,
-      trackingToken,
       trackingPath,
+      status: 'Received',
+      createdAt: now,
       serviceSpeed: speed,
       estimatedTurnaround: speed === 'Express' ? '1–2 days' : '5–7 days',
       expressFee,
-      confirmationEmailStatus: 'pending_dispatch',
+      confirmationEmailStatus: emailRecordStatus,
       confirmationEmailSubject: confirmationDraft.subject,
+      confirmationEmailError: smtpRes.ok ? undefined : smtpRes.error,
       smsStatus,
       smsMessage
     });
@@ -1776,7 +1822,8 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     );
 
     const hasPc = Boolean(resolvedPc);
-    if (hasPc && (!buildServiceId || typeof buildServiceId !== 'string')) {
+    const isPrebuilt = Boolean(resolvedPc && isPrebuiltPc(resolvedPc.id));
+    if (hasPc && !isPrebuilt && (!buildServiceId || typeof buildServiceId !== 'string')) {
       res.status(400).json({
         success: false,
         error: 'Must select an assembly package ("minimum", "medium", or "full")'
@@ -1784,7 +1831,11 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       return;
     }
 
-    const resolvedPackage = resolveAssemblyPackage(buildServiceId, enabledPackages.length > 0 ? enabledPackages : allPackages);
+    const effectiveBuildServiceId = isPrebuilt ? 'full' : buildServiceId;
+    const resolvedPackage = resolveAssemblyPackage(
+      effectiveBuildServiceId,
+      enabledPackages.length > 0 ? enabledPackages : allPackages
+    );
     const pcPricing = resolvedPc
       ? calculatePcOrderPricing(resolvedPc, resolvedPackage.id, deliveryMethodId, currentShipping, allPackages)
       : null;
@@ -1809,8 +1860,23 @@ app.post('/api/orders', async (req: Request, res: Response) => {
         : 'Normal Delivery';
 
     const pcQuantity = hasPc ? Math.max(1, Number(req.body.pcQuantity || 1)) : 0;
-    const partsAndWindowsPrice = (resolvedPc ? resolvedPc.basePrice * pcQuantity : 0) + componentsSubtotal;
-    const buildServicePrice = hasPc ? resolvedPackage.price : 0;
+    const unitPcPrice = resolvedPc
+      ? isPrebuilt
+        ? resolvedPc.basePrice + ASSEMBLY_INCLUDED_VALUE_AUD
+        : resolvedPc.basePrice
+      : 0;
+    const partsAndWindowsPrice = unitPcPrice * pcQuantity + componentsSubtotal;
+    const buildServicePrice = hasPc && !isPrebuilt ? resolvedPackage.price : 0;
+    const resolvedBuildServiceName = !hasPc
+      ? 'Parts Only'
+      : isPrebuilt
+      ? 'Full Assembly & Testing (Included)'
+      : resolvedPackage.name;
+    const resolvedBuildServiceDesc = !hasPc
+      ? 'Individual components order'
+      : isPrebuilt
+      ? 'Included in prebuilt PC price (A$250.00 value — no extra assembly charge).'
+      : resolvedPackage.description;
     const subtotalBeforeDelivery = partsAndWindowsPrice + buildServicePrice;
     const finalTotal = subtotalBeforeDelivery + deliveryPrice;
 
@@ -1850,10 +1916,10 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       pcBasePrice: partsAndWindowsPrice,
       components: combinedComponents,
       buildService: {
-        id: resolvedPackage.id,
-        name: hasPc ? resolvedPackage.name : 'Parts Only',
+        id: isPrebuilt ? 'full' : resolvedPackage.id,
+        name: resolvedBuildServiceName,
         price: buildServicePrice,
-        description: hasPc ? resolvedPackage.description : 'Individual components order'
+        description: resolvedBuildServiceDesc
       },
       subtotalBeforeDelivery,
       deliveryMethod: {
@@ -1876,7 +1942,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
           stage: 'Order received',
           confirmedAt: now,
           confirmedBy: 'Customer Checkout',
-          note: `${hasPc ? resolvedPackage.name : 'Parts Only'} • ${deliveryMethodName}`
+          note: `${resolvedBuildServiceName} • ${deliveryMethodName}`
         }
       ],
       partsList: buildOrderPartsFromComponents(orderId, combinedComponents, 'Not Ordered'),
@@ -1885,7 +1951,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       createdAt: now,
       updatedAt: now,
       priceSnapshotLockedAt: now,
-      technicianNotes: `Order placed online. Parts & Windows: $${partsAndWindowsPrice.toFixed(
+      technicianNotes: `Order placed online. ${isPrebuilt ? 'Prebuilt System (incl. Full Assembly & Testing)' : 'Parts & Windows'}: $${partsAndWindowsPrice.toFixed(
         2
       )}, Assembly Service: $${buildServicePrice.toFixed(2)}, Delivery: $${deliveryPrice.toFixed(
         2
@@ -2399,22 +2465,23 @@ ${partListSummary}`,
   }
 });
 
-// Tracker: POST /api/track (supports Reference + Email verification OR Repair trackingToken)
+// Tracker: POST /api/track (supports reference-only non-PII repair tracking; email required for PII/orders)
 app.post('/api/track', (req: Request, res: Response) => {
+  if (!checkTrackRateLimit(req, res)) return;
   try {
     const rawLookup = String(req.body?.referenceNumber || req.body?.lookup || '').trim();
     const rawEmail = String(req.body?.email || '').trim().toLowerCase();
     const rawToken = String(req.body?.trackingToken || req.body?.token || '').trim();
 
     if (!rawLookup && !rawToken) {
-      res.status(400).json({ success: false, error: 'Reference number or tracking token is required.' });
+      res.status(400).json({ success: false, error: 'Reference number is required.' });
       return;
     }
 
     const lookup = rawLookup.toLowerCase();
     const db = readDatabase();
 
-    // Direct token-based repair lookup (never exposes PII or technician notes)
+    // Legacy token query compatibility if passed programmatically (still masks PII unless email matches)
     if (rawToken) {
       const tokenRepair = db.repairRequests.find(
         (r) =>
@@ -2427,8 +2494,8 @@ app.post('/api/track', (req: Request, res: Response) => {
         res.json({
           success: true,
           type: 'repair',
-          accessMode: emailMatches ? 'email' : 'token',
-          record: buildCustomerSafeRepairDto(tokenRepair, { accessVia: emailMatches ? 'email_verified' : 'token' })
+          accessMode: emailMatches ? 'email' : 'reference_only',
+          record: buildCustomerSafeRepairDto(tokenRepair, { accessVia: emailMatches ? 'email_verified' : 'reference_only' })
         });
         return;
       }
@@ -2445,7 +2512,7 @@ app.post('/api/track', (req: Request, res: Response) => {
           success: false,
           requiresEmailVerification: true,
           referenceNumber,
-          error: 'Please enter the customer email address (or private repair token) used on this request to unlock tracking.'
+          error: 'Please enter the customer email address used on this order to unlock tracking.'
         });
         return true;
       }
@@ -2481,11 +2548,24 @@ app.post('/api/track', (req: Request, res: Response) => {
         (rawEmail && (r.email || '').trim().toLowerCase() === rawEmail && (r.email || '').trim().toLowerCase() === lookup)
     );
     if (repairMatch) {
-      checkOwnership(repairMatch.email, repairMatch.referenceNumber, () => ({
+      const normalizedRecordEmail = (repairMatch.email || '').trim().toLowerCase();
+      if (rawEmail && normalizedRecordEmail && rawEmail !== normalizedRecordEmail) {
+        res.status(403).json({
+          success: false,
+          requiresEmailVerification: true,
+          error: 'The email address provided does not match our records for that reference.'
+        });
+        return;
+      }
+      const emailVerified = Boolean(rawEmail && normalizedRecordEmail === rawEmail);
+      res.json({
+        success: true,
         type: 'repair',
-        accessMode: 'email',
-        record: buildCustomerSafeRepairDto(repairMatch, { accessVia: 'email_verified' })
-      }));
+        accessMode: emailVerified ? 'email' : 'reference_only',
+        record: buildCustomerSafeRepairDto(repairMatch, {
+          accessVia: emailVerified ? 'email_verified' : 'reference_only'
+        })
+      });
       return;
     }
 
@@ -2518,7 +2598,7 @@ app.post('/api/track', (req: Request, res: Response) => {
 
     res.status(404).json({
       success: false,
-      error: `No matching order or service request found for "${rawLookup || rawToken}". Verify both your reference number and customer email.`
+      error: `No matching order or service request found for "${rawLookup}". Check your reference number and try again.`
     });
   } catch (error) {
     console.error('Error in POST /api/track:', error);
@@ -2526,8 +2606,9 @@ app.post('/api/track', (req: Request, res: Response) => {
   }
 });
 
-// Tracker: GET /api/track/:lookup (requires matching email query param OR valid repair tracking token)
+// Tracker: GET /api/track/:lookup (reference-only non-PII for repairs; email required for orders/upgrades)
 app.get('/api/track/:lookup', (req: Request, res: Response) => {
+  if (!checkTrackRateLimit(req, res)) return;
   try {
     const rawLookup = (req.params.lookup || '').trim();
     const rawEmail = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
@@ -2552,8 +2633,8 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
         res.json({
           success: true,
           type: 'repair',
-          accessMode: emailMatches ? 'email' : 'token',
-          record: buildCustomerSafeRepairDto(tokenRepair, { accessVia: emailMatches ? 'email_verified' : 'token' })
+          accessMode: emailMatches ? 'email' : 'reference_only',
+          record: buildCustomerSafeRepairDto(tokenRepair, { accessVia: emailMatches ? 'email_verified' : 'reference_only' })
         });
         return;
       }
@@ -2571,7 +2652,7 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
           success: false,
           requiresEmailVerification: true,
           referenceNumber,
-          error: 'Enter the customer email address (or private repair token) used when lodging this request to unlock live tracking.'
+          error: 'Enter the customer email address used when lodging this order to unlock live tracking.'
         });
         return;
       }
@@ -2583,13 +2664,13 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
         });
         return;
       }
-      res.json({ success: true, type, record });
+      res.json({ success: true, type, accessMode: 'email', record });
     };
 
     const orderMatch = db.pcOrders.find(
       (o) =>
         (o.referenceNumber || '').toLowerCase() === lookup ||
-        (o.email || '').trim().toLowerCase() === lookup
+        (rawEmail && (o.email || '').trim().toLowerCase() === lookup)
     );
     if (orderMatch) {
       respondWithOwnership(orderMatch.email, orderMatch.referenceNumber, 'pc_order', buildCustomerSafeOrderDto(orderMatch));
@@ -2597,17 +2678,27 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
     }
 
     const repairMatch = db.repairRequests.find(
-      (r) =>
-        (r.referenceNumber || '').toLowerCase() === lookup ||
-        (r.email || '').trim().toLowerCase() === lookup
+      (r) => (r.referenceNumber || '').toLowerCase() === lookup
     );
     if (repairMatch) {
-      respondWithOwnership(
-        repairMatch.email,
-        repairMatch.referenceNumber,
-        'repair',
-        buildCustomerSafeRepairDto(repairMatch, { accessVia: 'email_verified' })
-      );
+      const normalizedRecordEmail = (repairMatch.email || '').trim().toLowerCase();
+      if (rawEmail && normalizedRecordEmail && rawEmail !== normalizedRecordEmail) {
+        res.status(403).json({
+          success: false,
+          requiresEmailVerification: true,
+          error: 'Email does not match the customer email on file for this reference.'
+        });
+        return;
+      }
+      const emailVerified = Boolean(rawEmail && normalizedRecordEmail === rawEmail);
+      res.json({
+        success: true,
+        type: 'repair',
+        accessMode: emailVerified ? 'email' : 'reference_only',
+        record: buildCustomerSafeRepairDto(repairMatch, {
+          accessVia: emailVerified ? 'email_verified' : 'reference_only'
+        })
+      });
       return;
     }
 
@@ -2636,11 +2727,164 @@ app.get('/api/track/:lookup', (req: Request, res: Response) => {
 
     res.status(404).json({
       success: false,
-      error: `No service request or PC order found for "${rawLookup}". Verify your QTR reference number and email address.`
+      error: `No service request or PC order found for "${rawLookup}". Check your QTR reference number.`
     });
   } catch (error) {
     console.error('Error tracking request:', error);
     res.status(500).json({ success: false, error: 'Failed to look up request' });
+  }
+});
+
+// ==========================================
+// CUSTOMER ACCOUNT ROUTES (Verified Google Sign-In, Strictly Email-Scoped)
+// ==========================================
+
+app.get('/api/customer/me', verifyCustomer, (req: Request, res: Response) => {
+  try {
+    const customer = (req as any).customerUser as { email: string; name?: string };
+    const db = readDatabase();
+    const overview = buildCustomerAccountOverview(db, customer.email, customer.name);
+    res.json({
+      success: true,
+      account: overview
+    });
+  } catch (error) {
+    console.error('Customer overview error:', error);
+    res.status(500).json({ success: false, error: 'Failed to load customer account summary' });
+  }
+});
+
+app.put('/api/customer/profile', verifyCustomer, (req: Request, res: Response) => {
+  try {
+    const customer = (req as any).customerUser as { email: string; name?: string };
+    const email = customer.email.trim().toLowerCase();
+    const body = req.body || {};
+
+    const db = readDatabase();
+    db.customerProfiles = db.customerProfiles || {};
+    const existing = db.customerProfiles[email];
+    const updated = {
+      email,
+      displayName: String(body.displayName || existing?.displayName || customer.name || '').trim().slice(0, 120),
+      phone: String(body.phone || '').trim().slice(0, 40),
+      suburb: String(body.suburb || '').trim().slice(0, 80),
+      state: String(body.state || 'VIC').trim().slice(0, 20),
+      postcode: String(body.postcode || '').trim().slice(0, 12),
+      updatedAt: new Date().toISOString()
+    };
+    db.customerProfiles[email] = updated;
+    writeDatabase(db);
+
+    res.json({
+      success: true,
+      profile: updated
+    });
+  } catch (error) {
+    console.error('Customer profile update error:', error);
+    res.status(500).json({ success: false, error: 'Failed to save customer profile' });
+  }
+});
+
+app.post('/api/customer/saved-builds', verifyCustomer, (req: Request, res: Response) => {
+  try {
+    const customer = (req as any).customerUser as { email: string };
+    const email = customer.email.trim().toLowerCase();
+    const body = req.body || {};
+    const partIds = body.partIds && typeof body.partIds === 'object' ? body.partIds : {};
+    if (Object.keys(partIds).length === 0) {
+      return res.status(400).json({ success: false, error: 'At least one component must be included to save a build.' });
+    }
+
+    const db = readDatabase();
+    db.customerSavedBuilds = db.customerSavedBuilds || [];
+    const now = new Date().toISOString();
+    const record = {
+      id: `cbld-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      email,
+      name: String(body.name || 'My Custom QTR Build').trim().slice(0, 120),
+      platform: body.platform === 'AMD' || body.platform === 'Intel' ? body.platform : null,
+      partIds,
+      partPrices: body.partPrices && typeof body.partPrices === 'object' ? body.partPrices : undefined,
+      extraStorageIds: Array.isArray(body.extraStorageIds) ? body.extraStorageIds.map(String) : [],
+      fanItems: Array.isArray(body.fanItems)
+        ? body.fanItems.map((f: any) => ({ id: String(f.id), quantity: Math.max(1, Math.min(8, Number(f.quantity || 1))) }))
+        : [],
+      assemblyPackageId: body.assemblyPackageId ? String(body.assemblyPackageId) : undefined,
+      totalAud: Math.max(0, Number(body.totalAud || 0)),
+      createdAt: now,
+      updatedAt: now
+    };
+    db.customerSavedBuilds.unshift(record);
+    db.customerSavedBuilds = db.customerSavedBuilds.slice(0, 500);
+    writeDatabase(db);
+
+    res.status(201).json({ success: true, savedBuild: record });
+  } catch (error) {
+    console.error('Save customer build error:', error);
+    res.status(500).json({ success: false, error: 'Failed to save build to account' });
+  }
+});
+
+app.put('/api/customer/saved-builds/:id', verifyCustomer, (req: Request, res: Response) => {
+  try {
+    const customer = (req as any).customerUser as { email: string };
+    const email = customer.email.trim().toLowerCase();
+    const { id } = req.params;
+    const body = req.body || {};
+
+    const db = readDatabase();
+    const idx = (db.customerSavedBuilds || []).findIndex((b) => b.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, error: 'Saved build not found' });
+    }
+    if (db.customerSavedBuilds[idx].email !== email) {
+      return res.status(403).json({ success: false, error: 'Access denied' });
+    }
+
+    const existing = db.customerSavedBuilds[idx];
+    const updated = {
+      ...existing,
+      name: body.name ? String(body.name).trim().slice(0, 120) : existing.name,
+      platform: body.platform === 'AMD' || body.platform === 'Intel' ? body.platform : existing.platform,
+      partIds: body.partIds && typeof body.partIds === 'object' ? body.partIds : existing.partIds,
+      partPrices: body.partPrices && typeof body.partPrices === 'object' ? body.partPrices : existing.partPrices,
+      extraStorageIds: Array.isArray(body.extraStorageIds) ? body.extraStorageIds.map(String) : existing.extraStorageIds,
+      fanItems: Array.isArray(body.fanItems) ? body.fanItems : existing.fanItems,
+      assemblyPackageId: body.assemblyPackageId ? String(body.assemblyPackageId) : existing.assemblyPackageId,
+      totalAud: typeof body.totalAud === 'number' ? Math.max(0, body.totalAud) : existing.totalAud,
+      updatedAt: new Date().toISOString()
+    };
+    db.customerSavedBuilds[idx] = updated;
+    writeDatabase(db);
+
+    res.json({ success: true, savedBuild: updated });
+  } catch (error) {
+    console.error('Update customer saved build error:', error);
+    res.status(500).json({ success: false, error: 'Failed to update saved build' });
+  }
+});
+
+app.delete('/api/customer/saved-builds/:id', verifyCustomer, (req: Request, res: Response) => {
+  try {
+    const customer = (req as any).customerUser as { email: string };
+    const email = customer.email.trim().toLowerCase();
+    const { id } = req.params;
+
+    const db = readDatabase();
+    const idx = (db.customerSavedBuilds || []).findIndex((b) => b.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, error: 'Saved build not found' });
+    }
+    if (db.customerSavedBuilds[idx].email !== email) {
+      return res.status(403).json({ success: false, error: 'Access denied' });
+    }
+
+    db.customerSavedBuilds.splice(idx, 1);
+    writeDatabase(db);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Delete customer saved build error:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete saved build' });
   }
 });
 
@@ -2987,7 +3231,7 @@ const handleAdminRepairStatusUpdate = (req: Request, res: Response) => {
       if (changed) {
         const trackingUrl =
           repair.confirmationEmail?.trackingUrl ||
-          `/track?ref=${encodeURIComponent(repair.referenceNumber)}&token=${encodeURIComponent(repair.trackingToken || '')}`;
+          `/track?ref=${encodeURIComponent(repair.referenceNumber)}`;
         statusUpdateEmailDraft = buildRepairStatusUpdateEmail({
           customerName: repair.customerName,
           referenceNumber: repair.referenceNumber,
@@ -3124,9 +3368,9 @@ app.post('/api/admin/repairs/:id/email-log', verifyAdmin, (req: Request, res: Re
       }
       repair.confirmationEmail = {
         ...(repair.confirmationEmail || {
-          subject: subject || 'Your QTR Repair Request Has Been Received',
+          subject: subject || 'QTR — Your Repair Request Has Been Received',
           body: body || '',
-          trackingUrl: `/track?ref=${encodeURIComponent(repair.referenceNumber)}&token=${encodeURIComponent(repair.trackingToken || '')}`,
+          trackingUrl: `/track?ref=${encodeURIComponent(repair.referenceNumber)}`,
           queuedAt: repair.createdAt
         }),
         status: status === 'sent' ? 'sent' : 'failed',
@@ -4789,6 +5033,11 @@ async function startServer() {
   });
 }
 
-if (process.env.QTR_NO_LISTEN !== '1' && !process.env.VERCEL && process.env.NODE_ENV !== 'test') {
+const isTestRunner =
+  process.argv.some((arg) => arg.includes('--test') || /\.test\.[tj]s$/.test(arg)) ||
+  process.execArgv.some((arg) => arg.includes('--test'));
+
+if (process.env.QTR_NO_LISTEN !== '1' && !process.env.VERCEL && process.env.NODE_ENV !== 'test' && !isTestRunner) {
   startServer();
 }
+

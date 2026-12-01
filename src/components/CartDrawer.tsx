@@ -12,8 +12,12 @@ import {
   Minus
 } from 'lucide-react';
 import { useCart } from '../context/CartContext.tsx';
-import { formatAud, resolveAssemblyPackage } from '../utils/pricing.ts';
-import { isVerifiedNonPlaceholderImage } from '../data/builderCatalog.ts';
+import {
+  formatAud,
+  resolveAssemblyPackage,
+  isPrebuiltPc
+} from '../utils/pricing.ts';
+import { ProductImageWithPreview } from './ProductImageWithPreview.tsx';
 
 interface CartDrawerProps {
   onNavigateToCheckout: () => void;
@@ -60,6 +64,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       : shippingConfig.normalPrice;
 
   const activePackage = resolveAssemblyPackage(buildServiceId, assemblyPackages);
+  const isPrebuilt = Boolean(cartItem && isPrebuiltPc(cartItem.pc.id));
   const combinedTotal = hasPc && pricing
     ? pricing.finalTotal + componentsSubtotal
     : componentsSubtotal + deliveryChargeOnly;
@@ -121,12 +126,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <>
                     <div className="rounded-md border border-slate-200 bg-white p-4 space-y-3">
                       <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-blue">
-                            {cartItem.pc.tier}
-                          </span>
-                          <h3 className="font-heading text-[16px] font-bold text-navy mt-0.5">{cartItem.pc.name}</h3>
-                          <p className="text-[12px] text-slate-600 line-clamp-1">{cartItem.pc.tagline}</p>
+                        <div className="flex items-start gap-3 min-w-0">
+                          {cartItem.pc.image && (
+                            <ProductImageWithPreview
+                              src={cartItem.pc.image}
+                              alt={cartItem.pc.name}
+                              name={cartItem.pc.name}
+                              category={isPrebuilt ? 'Prebuilt PC' : 'Custom PC'}
+                              thumbnailClassName="w-12 h-12 object-contain rounded p-0.5"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-blue">
+                              {cartItem.pc.tier}
+                            </span>
+                            <h3 className="font-heading text-[16px] font-bold text-navy mt-0.5">{cartItem.pc.name}</h3>
+                            <p className="text-[12px] text-slate-600 line-clamp-1">{cartItem.pc.tagline}</p>
+                          </div>
                         </div>
                         <button
                           onClick={removeFromCart}
@@ -140,58 +156,69 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                       <div className="bg-slate-50 rounded-md p-3 border border-slate-200">
                         <div className="flex items-baseline justify-between">
-                          <span className="text-[12px] text-slate-600">Parts and Windows price:</span>
+                          <span className="text-[12px] text-slate-600">
+                            {isPrebuilt ? 'Prebuilt PC price (assembled):' : 'Parts and Windows price:'}
+                          </span>
                           <span className="font-heading text-[15px] font-extrabold text-navy">
-                            {formatAud(cartItem.pc.basePrice)}
+                            {formatAud(pricing.partsAndWindowsPrice)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-600 mt-1 flex items-center gap-1">
-                          <Info className="w-3 h-3 shrink-0 text-brand-blue" />
-                          <span>1 assembly package per PC build — adjust below.</span>
-                        </p>
+                        {isPrebuilt ? (
+                          <p className="text-[11px] font-semibold text-emerald-700 mt-1 flex items-center gap-1">
+                            <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                            <span>Full Assembly &amp; Testing included (A$250 value — A$0.00 extra)</span>
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-slate-600 mt-1 flex items-center gap-1">
+                            <Info className="w-3 h-3 shrink-0 text-brand-blue" />
+                            <span>1 assembly package per custom PC build — adjust below.</span>
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    <div className="space-y-2.5">
-                      <label className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-slate-500 flex items-center gap-1.5">
-                        <Wrench className="w-3.5 h-3.5 text-brand-blue" />
-                        <span>Assembly &amp; Testing Package</span>
-                      </label>
+                    {!isPrebuilt && (
+                      <div className="space-y-2.5">
+                        <label className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-slate-500 flex items-center gap-1.5">
+                          <Wrench className="w-3.5 h-3.5 text-brand-blue" />
+                          <span>Assembly &amp; Testing Package</span>
+                        </label>
 
-                      <div className="grid grid-cols-1 gap-2">
-                        {assemblyPackages.filter((pkg) => pkg.enabled).map((pkg) => {
-                          const isSelected = activePackage.id === pkg.id;
-                          return (
-                            <label
-                              key={pkg.id}
-                              className={`flex items-start gap-3 p-3.5 rounded-md border cursor-pointer transition ${
-                                isSelected
-                                  ? 'border-brand-blue bg-sky-50/50 ring-1 ring-brand-blue'
-                                  : 'border-slate-200 hover:border-slate-300'
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                name="drawer-build-service"
-                                value={pkg.id}
-                                checked={isSelected}
-                                onChange={() => updateBuildService(pkg.id)}
-                                className="mt-1 accent-sky-500"
-                              />
-                              <div className="flex-1 text-[12px]">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-heading font-bold text-[13px] text-navy">{pkg.name}</span>
-                                  <span className="font-heading font-extrabold text-navy">{formatAud(pkg.price)}</span>
+                        <div className="grid grid-cols-1 gap-2">
+                          {assemblyPackages.filter((pkg) => pkg.enabled).map((pkg) => {
+                            const isSelected = activePackage.id === pkg.id;
+                            return (
+                              <label
+                                key={pkg.id}
+                                className={`flex items-start gap-3 p-3.5 rounded-md border cursor-pointer transition ${
+                                  isSelected
+                                    ? 'border-brand-blue bg-sky-50/50 ring-1 ring-brand-blue'
+                                    : 'border-slate-200 hover:border-slate-300'
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="drawer-build-service"
+                                  value={pkg.id}
+                                  checked={isSelected}
+                                  onChange={() => updateBuildService(pkg.id)}
+                                  className="mt-1 accent-sky-500"
+                                />
+                                <div className="flex-1 text-[12px]">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-heading font-bold text-[13px] text-navy">{pkg.name}</span>
+                                    <span className="font-heading font-extrabold text-navy">{formatAud(pkg.price)}</span>
+                                  </div>
+                                  <p className="text-slate-600 mt-1 text-[11.5px]">
+                                    {pkg.shortSummary || pkg.description}
+                                  </p>
                                 </div>
-                                <p className="text-slate-600 mt-1 text-[11.5px]">
-                                  {pkg.shortSummary || pkg.description}
-                                </p>
-                              </div>
-                            </label>
-                          );
-                        })}
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </>
                 )}
 
@@ -206,13 +233,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           key={part.id}
                           className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3"
                         >
-                          {isVerifiedNonPlaceholderImage(part.image) && (
-                            <img
-                              src={part.image}
-                              alt={part.name}
-                              className="w-11 h-11 object-contain rounded border border-slate-200 bg-white shrink-0"
-                            />
-                          )}
+                          <ProductImageWithPreview
+                            src={part.image}
+                            alt={part.name}
+                            name={part.name}
+                            category={part.category}
+                            specs={part.specs}
+                            thumbnailClassName="w-11 h-11 object-contain rounded p-0.5"
+                          />
                           <div className="flex-1 min-w-0">
                             <p className="font-semibold text-[12.5px] text-navy truncate">{part.name}</p>
                             <p className="text-[11px] text-slate-500">
@@ -337,12 +365,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   {hasPc && pricing && (
                     <>
                       <div className="flex justify-between text-slate-600">
-                        <span>PC Parts &amp; Windows:</span>
+                        <span>{isPrebuilt ? 'Prebuilt PC (Parts + Full Assembly):' : 'PC Parts & Windows:'}</span>
                         <span className="font-semibold text-navy">{formatAud(pricing.partsAndWindowsPrice)}</span>
                       </div>
                       <div className="flex justify-between text-slate-600">
                         <span>{pricing.buildServiceName}:</span>
-                        <span className="font-semibold text-navy">+{formatAud(pricing.buildServicePrice)}</span>
+                        <span className={`font-semibold ${isPrebuilt ? 'text-emerald-700' : 'text-navy'}`}>
+                          {isPrebuilt ? 'Included (A$0.00)' : `+${formatAud(pricing.buildServicePrice)}`}
+                        </span>
                       </div>
                     </>
                   )}

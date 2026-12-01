@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowRight,
   ChevronRight,
@@ -8,7 +8,9 @@ import {
   Wrench,
   X,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Scale,
+  ShieldCheck
 } from 'lucide-react';
 import {
   THREE_CUSTOM_PCS,
@@ -16,8 +18,13 @@ import {
   formatAud,
   getPrebuiltPricingBreakdown
 } from '../utils/pricing.ts';
+import { BUILDER_PARTS } from '../data/builderCatalog.ts';
 import { useCart } from '../context/CartContext.tsx';
-import { PeripheralsWarningModal } from '../components/PeripheralsWarningModal.tsx';
+import {
+  PeripheralsWarningModal,
+  isPeripheralsAcknowledged
+} from '../components/PeripheralsWarningModal.tsx';
+import { ProductImageWithPreview } from '../components/ProductImageWithPreview.tsx';
 
 interface DesktopPcsPageProps {
   selectedSlug?: string;
@@ -94,8 +101,26 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
   const [sortBy, setSortBy] = useState<'featured' | 'price_asc' | 'price_desc'>('featured');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  // Peripherals warning triggered ONLY when user clicks "Add to cart"
+  // Peripherals warning triggered automatically when entering a prebuilt detail page (if unacknowledged) or before Add to cart
   const [pendingAddToCartPc, setPendingAddToCartPc] = useState<CustomPcProduct | null>(null);
+  const [showDetailPeripheralsModal, setShowDetailPeripheralsModal] = useState(false);
+
+  // Side-by-side comparison (up to 3 prebuilts)
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
+
+  const toggleComparePc = (pcId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(pcId)) return prev.filter((id) => id !== pcId);
+      if (prev.length >= 3) return [...prev.slice(1), pcId];
+      return [...prev, pcId];
+    });
+  };
+
+  const comparedSystems = useMemo(
+    () => compareIds.map((id) => systemsList.find((pc) => pc.id === id)).filter(Boolean) as CustomPcProduct[],
+    [compareIds, systemsList]
+  );
 
   // If viewing detail route (/prebuilt-pcs/:slug)
   const detailPc: CustomPcProduct | undefined = selectedSlug
@@ -105,6 +130,23 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
           pc.name.toLowerCase().replace(/\s+/g, '-') === selectedSlug.toLowerCase()
       )
     : undefined;
+
+  useEffect(() => {
+    if (detailPc && !isPeripheralsAcknowledged()) {
+      setShowDetailPeripheralsModal(true);
+    } else {
+      setShowDetailPeripheralsModal(false);
+    }
+  }, [detailPc?.id]);
+
+  const findVerifiedPartMatch = (comp: { partId?: string; name: string }) => {
+    if (comp.partId) {
+      const byId = BUILDER_PARTS.find((p) => p.id === comp.partId);
+      if (byId) return byId;
+    }
+    const lowerName = comp.name.toLowerCase().trim();
+    return BUILDER_PARTS.find((p) => p.name.toLowerCase().trim() === lowerName);
+  };
 
   const toggleArr = (arr: string[], val: string, setter: (next: string[]) => void) => {
     setter(arr.includes(val) ? arr.filter((x) => x !== val) : [...arr, val]);
@@ -125,7 +167,9 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
   const tierCounts = useMemo(() => {
     const counts: Record<string, number> = { All: systemsList.length };
     for (const pc of systemsList) {
-      const tier = pc.categoryTier || 'Mid-range';
+      const tier =
+        pc.categoryTier ||
+        ((TIER_TABS as readonly string[]).includes(pc.tier) ? pc.tier : 'Mid-range');
       counts[tier] = (counts[tier] || 0) + 1;
     }
     return counts;
@@ -134,7 +178,9 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
   const filteredSystems = useMemo(() => {
     let list = systemsList.filter((pc) => {
       if (selectedTier !== 'All') {
-        const tier = pc.categoryTier || '';
+        const tier =
+          pc.categoryTier ||
+          ((TIER_TABS as readonly string[]).includes(pc.tier) ? pc.tier : '');
         if (tier.toLowerCase() !== selectedTier.toLowerCase()) return false;
       }
 
@@ -203,11 +249,24 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
     sortBy
   ]);
 
+  const handleRequestAddToCart = (chosenPc: CustomPcProduct) => {
+    if (isPeripheralsAcknowledged()) {
+      addToCart(chosenPc, 'full', false);
+      if (onNavigateToCheckout) {
+        onNavigateToCheckout(chosenPc.id);
+      } else {
+        onNavigate('cart');
+      }
+      return;
+    }
+    setPendingAddToCartPc(chosenPc);
+  };
+
   const confirmAndAddPcToCart = () => {
     if (!pendingAddToCartPc) return;
     const chosenPc = pendingAddToCartPc;
     setPendingAddToCartPc(null);
-    addToCart(chosenPc, buildServiceId || 'minimum', false);
+    addToCart(chosenPc, 'full', false);
     if (onNavigateToCheckout) {
       onNavigateToCheckout(chosenPc.id);
     } else {
@@ -264,9 +323,17 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
     return (
       <div>
         <PeripheralsWarningModal
-          isOpen={Boolean(pendingAddToCartPc)}
-          onAcknowledge={confirmAndAddPcToCart}
-          onCancel={() => setPendingAddToCartPc(null)}
+          isOpen={Boolean(pendingAddToCartPc) || showDetailPeripheralsModal}
+          onAcknowledge={() => {
+            setShowDetailPeripheralsModal(false);
+            if (pendingAddToCartPc) {
+              confirmAndAddPcToCart();
+            }
+          }}
+          onCancel={() => {
+            setShowDetailPeripheralsModal(false);
+            setPendingAddToCartPc(null);
+          }}
         />
 
         <div className="border-b border-slate-200 bg-white">
@@ -396,58 +463,108 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
               </p>
 
               <div className="mt-5 space-y-4">
-                {detailPc.components.map((comp, idx) => (
-                  <div key={idx} className="rounded-md border border-slate-200 p-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-brand-blue">
-                          {comp.category}
-                        </p>
-                        <p className="mt-1 font-heading text-[13.5px] font-bold text-navy">{comp.name}</p>
+                {detailPc.components.map((comp, idx) => {
+                  const matchedPart = findVerifiedPartMatch(comp);
+                  return (
+                    <div key={idx} className="rounded-md border border-slate-200 p-4 flex items-start gap-3.5">
+                      {matchedPart?.image && (
+                        <ProductImageWithPreview
+                          src={matchedPart.image}
+                          alt={comp.name}
+                          name={comp.name}
+                          category={comp.category}
+                          specs={matchedPart.specs}
+                          thumbnailClassName="h-14 w-14 object-contain rounded p-1"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-brand-blue">
+                              {comp.category}
+                            </p>
+                            <p className="mt-1 font-heading text-[13.5px] font-bold text-navy">{comp.name}</p>
+                          </div>
+                          <span className="shrink-0 font-heading text-[13.5px] font-bold text-navy">
+                            {comp.price === 0 ? 'Included' : formatAud(comp.price)}
+                          </span>
+                        </div>
+                        {comp.specNote && (
+                          <p className="mt-2 text-[12.5px] leading-relaxed text-slate-600">{comp.specNote}</p>
+                        )}
+                        {comp.plainNote && (
+                          <p className="mt-2 border-l-2 border-slate-200 pl-3 text-[12.5px] leading-relaxed text-slate-700">
+                            {comp.plainNote}
+                          </p>
+                        )}
                       </div>
-                      <span className="shrink-0 font-heading text-[13.5px] font-bold text-navy">
-                        {comp.price === 0 ? 'Included' : formatAud(comp.price)}
-                      </span>
                     </div>
-                    {comp.specNote && (
-                      <p className="mt-2 text-[12.5px] leading-relaxed text-slate-600">{comp.specNote}</p>
-                    )}
-                    {comp.plainNote && (
-                      <p className="mt-2 border-l-2 border-slate-200 pl-3 text-[12.5px] leading-relaxed text-slate-700">
-                        {comp.plainNote}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
             <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-4 space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-[13px] font-semibold text-slate-700">Component subtotal (parts &amp; OS)</span>
+                <span className="text-[13px] font-semibold text-slate-700">Components &amp; Windows subtotal</span>
                 <span className="font-heading text-[16px] font-extrabold text-navy">
                   {formatAud(breakdown.partsSubtotal)}
                 </span>
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-[13px] font-semibold text-slate-700">
-                  Option 3 Max Assembly &amp; Full Stress-Test Package
+                <span className="text-[13px] font-semibold text-emerald-700">
+                  Full Assembly &amp; Testing (worth {formatAud(breakdown.includedAssemblyValue)})
                 </span>
-                <span className="font-heading text-[14px] font-bold text-slate-800">
-                  +{formatAud(breakdown.maxAssemblyFee)}
+                <span className="font-heading text-[14px] font-bold text-emerald-700">
+                  Included ({formatAud(breakdown.includedAssemblyValue)} value)
                 </span>
               </div>
               <div className="border-t border-slate-200 pt-2 flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[13.5px] font-bold text-navy">
-                  Fully assembled price (Option 3 Max)
+                  Prebuilt System Price (Assembled)
                 </span>
                 <span className="font-heading text-[18px] font-extrabold text-brand-blue">
-                  {formatAud(breakdown.assembledMaxPrice)}
+                  {formatAud(breakdown.assembledPrice)}
                 </span>
               </div>
               <p className="text-[11.5px] leading-relaxed text-slate-600">
-                Includes the Windows 11 Home licence where listed. Minimum Assembly (A$100) and Medium Assembly (A$150) options are also selectable at checkout.
+                Includes components, Windows 11 Home licence where listed, and Full Assembly &amp; Testing — no extra assembly charge at checkout.
               </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-4 space-y-2">
+                <div className="flex items-center gap-2 font-heading text-[13.5px] font-bold text-navy">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>What&apos;s Included</span>
+                </div>
+                <ul className="space-y-1.5 text-[12px] text-slate-700 list-disc pl-4">
+                  <li>Complete PC tower with listed Centre Com hardware</li>
+                  <li>Full Assembly &amp; Testing (A$250 value — included free)</li>
+                  <li>BIOS update, XMP/EXPO verification &amp; cable routing</li>
+                  <li>Thermals, stress test &amp; multi-game benchmark report</li>
+                  <li>Workshop warranty &amp; component manufacturer coverage</li>
+                </ul>
+              </div>
+              <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+                <div className="flex items-center gap-2 font-heading text-[13.5px] font-bold text-navy">
+                  <ShieldCheck className="w-4 h-4 text-brand-blue shrink-0" />
+                  <span>Sold Separately</span>
+                </div>
+                <ul className="space-y-1.5 text-[12px] text-slate-700 list-disc pl-4">
+                  <li>Monitor / external display</li>
+                  <li>Keyboard, mouse &amp; mousepad</li>
+                  <li>Speakers, headset &amp; microphone</li>
+                  <li>DisplayPort / HDMI monitor cable &amp; desk accessories</li>
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('components')}
+                  className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-brand-blue hover:underline"
+                >
+                  Browse monitors &amp; peripherals <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
             </div>
 
             <div>
@@ -476,24 +593,30 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
             <div className="rounded-md border border-slate-200 bg-white p-6">
               <div className="space-y-2">
                 <div>
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 block">
-                    Fully Assembled (Up to Option 3 +A$250)
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-700 block">
+                    Full Assembly &amp; Testing Included
                   </span>
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span className="font-heading text-[26px] font-extrabold text-navy">
-                      {formatAud(breakdown.assembledMaxPrice)}
+                      {formatAud(breakdown.assembledPrice)}
                     </span>
                     <span className="text-[11px] font-medium text-slate-500">AUD inc. GST</span>
                   </div>
                 </div>
-                <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] flex items-center justify-between">
-                  <span className="text-slate-600">Component subtotal:</span>
-                  <strong className="font-heading text-navy">{formatAud(breakdown.partsSubtotal)}</strong>
+                <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">Components &amp; OS subtotal:</span>
+                    <strong className="font-heading text-navy">{formatAud(breakdown.partsSubtotal)}</strong>
+                  </div>
+                  <div className="flex items-center justify-between text-emerald-700">
+                    <span>Full Assembly &amp; Testing:</span>
+                    <strong className="font-heading">Included (A$250 value)</strong>
+                  </div>
                 </div>
               </div>
 
               <p className="mt-2.5 text-[11.5px] font-medium leading-relaxed text-slate-600">
-                Choose Minimum (+A$100), Medium (+A$150), or Maximum (+A$250) assembly at checkout. PC components sourced from Centre Com.
+                Every prebuilt PC arrives fully built, cabled, and tested — no extra assembly fee at checkout. PC components sourced from Centre Com.
               </p>
 
               <div className="mt-4 flex flex-wrap gap-2">
@@ -517,7 +640,7 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
               <div className="mt-5 space-y-2.5">
                 <button
                   type="button"
-                  onClick={() => setPendingAddToCartPc(detailPc)}
+                  onClick={() => handleRequestAddToCart(detailPc)}
                   className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-navy px-4 py-2 text-[13.5px] font-semibold text-white shadow transition-colors hover:bg-navy-800"
                 >
                   <ShoppingCart className="w-4 h-4" />
@@ -730,7 +853,7 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
           </h1>
           <p className="mt-4 max-w-2xl text-[14.5px] leading-relaxed text-slate-600">
             Browse {systemsList.length} verified prebuilt systems across Budget, Mid-range, High performance, and Specialist workloads.
-            Each card shows both the <strong>Component Subtotal</strong> and the <strong>Fully Assembled Price (+A$250 Option 3 Max)</strong> — Minimum (A$100) and Medium (A$150) packages are also available at checkout. PC components sourced from Centre Com.
+            Every prebuilt PC includes <strong>Full Assembly &amp; Testing (A$250 value)</strong> at no extra charge — components and Windows licence included. PC components sourced from Centre Com.
           </p>
 
           {/* Tier Tabs */}
@@ -903,15 +1026,15 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
                         <div className="mt-auto pt-5 space-y-3">
                           <div className="rounded border border-slate-200 bg-slate-50 p-2.5 space-y-1">
                             <div className="flex items-baseline justify-between gap-2 text-[11.5px] text-slate-600">
-                              <span>Component subtotal:</span>
-                              <span className="font-bold text-navy">{formatAud(breakdown.partsSubtotal)}</span>
+                              <span>Parts &amp; OS value:</span>
+                              <span className="font-semibold text-slate-700">{formatAud(breakdown.partsSubtotal)}</span>
                             </div>
                             <div className="flex items-baseline justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-brand-blue">
-                                Assembled (Option 3 Max +$250):
+                              <span className="text-[11px] font-semibold text-emerald-700">
+                                Full Assembly &amp; Testing included
                               </span>
                               <span className="font-heading text-[17px] font-extrabold leading-none text-navy">
-                                {formatAud(breakdown.assembledMaxPrice)}
+                                {formatAud(breakdown.assembledPrice)}
                               </span>
                             </div>
                           </div>
@@ -919,11 +1042,25 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => setPendingAddToCartPc(pc)}
+                              onClick={() => handleRequestAddToCart(pc)}
                               className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md bg-navy px-3 text-[12px] font-semibold text-white transition hover:bg-navy-800"
                             >
                               <ShoppingCart className="w-3.5 h-3.5" />
                               <span>Add to cart</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleComparePc(pc.id)}
+                              aria-pressed={compareIds.includes(pc.id)}
+                              title="Compare side by side (up to 3)"
+                              className={`inline-flex h-9 items-center gap-1 rounded-md border px-2.5 text-[11.5px] font-semibold transition ${
+                                compareIds.includes(pc.id)
+                                  ? 'border-brand-blue bg-sky-50 text-brand-blue'
+                                  : 'border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-navy'
+                              }`}
+                            >
+                              <Scale className="w-3.5 h-3.5" />
+                              <span>{compareIds.includes(pc.id) ? 'Added' : 'Compare'}</span>
                             </button>
                             <button
                               type="button"
@@ -943,6 +1080,173 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Floating Prebuilt Compare Dock */}
+      {comparedSystems.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-11/12 max-w-3xl bg-navy text-white rounded-lg border border-navy-700 p-3.5 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-3 overflow-x-auto max-w-full w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 text-cyan-300 font-bold text-xs uppercase tracking-wider shrink-0">
+              <Scale className="w-4 h-4" />
+              <span>Compare Prebuilts ({comparedSystems.length}/3)</span>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto py-0.5">
+              {comparedSystems.map((pc) => (
+                <div
+                  key={pc.id}
+                  className="flex items-center gap-2 bg-navy-800 border border-navy-700 px-2.5 py-1.5 rounded text-xs shrink-0"
+                >
+                  <span className="font-medium text-white max-w-[140px] truncate">{pc.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleComparePc(pc.id)}
+                    aria-label={`Remove ${pc.name} from comparison`}
+                    className="text-slate-400 hover:text-rose-400"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCompareIds([])}
+              className="px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              disabled={comparedSystems.length < 2}
+              onClick={() => setShowCompareModal(true)}
+              className="px-4 py-1.5 bg-brand-blue hover:bg-sky-500 disabled:opacity-40 text-white font-semibold rounded text-xs"
+            >
+              Compare Side-by-Side
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Side-by-Side Prebuilt Comparison Modal */}
+      {showCompareModal && comparedSystems.length >= 2 && (
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto bg-navy/80 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Compare prebuilt PCs side by side"
+        >
+          <div className="bg-white rounded-lg max-w-5xl w-full border border-slate-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 className="font-heading text-[18px] font-bold text-navy">
+                  Side-by-Side Prebuilt Comparison
+                </h2>
+                <p className="text-[12px] text-slate-500">
+                  All prices include Full Assembly &amp; Testing (A$250 value) at zero extra checkout charge.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCompareModal(false)}
+                aria-label="Close comparison"
+                className="p-1.5 text-slate-500 hover:text-navy"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="overflow-x-auto overflow-y-auto p-5">
+              <table className="w-full text-left text-[12.5px] border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    <th className="py-3 pr-4 text-[11px] font-bold uppercase tracking-wider text-slate-500 w-[160px]">
+                      Specification
+                    </th>
+                    {comparedSystems.map((pc) => (
+                      <th key={pc.id} className="py-3 px-3 min-w-[200px] align-top">
+                        <div className="font-heading text-[14.5px] font-bold text-navy">{pc.name}</div>
+                        <div className="mt-1 text-[11px] font-semibold text-brand-blue">
+                          {pc.categoryTier || pc.tier}
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {[
+                    {
+                      label: 'Assembled Price',
+                      render: (pc: CustomPcProduct) => (
+                        <span className="font-heading text-[15px] font-extrabold text-navy">
+                          {formatAud(getPrebuiltPricingBreakdown(pc.basePrice).assembledPrice)}
+                        </span>
+                      )
+                    },
+                    {
+                      label: 'Parts & OS Value',
+                      render: (pc: CustomPcProduct) => formatAud(getPrebuiltPricingBreakdown(pc.basePrice).partsSubtotal)
+                    },
+                    {
+                      label: 'Assembly & Testing',
+                      render: () => (
+                        <span className="font-semibold text-emerald-700">Included (A$250 value)</span>
+                      )
+                    },
+                    { label: 'Target Resolution', render: (pc: CustomPcProduct) => pc.resolution || '1080p / 1440p' },
+                    { label: 'Processor (CPU)', render: (pc: CustomPcProduct) => pc.specsSummary.cpu },
+                    { label: 'Graphics (GPU)', render: (pc: CustomPcProduct) => pc.specsSummary.gpu },
+                    { label: 'Memory (RAM)', render: (pc: CustomPcProduct) => pc.specsSummary.ram },
+                    { label: 'Storage', render: (pc: CustomPcProduct) => pc.specsSummary.storage },
+                    { label: 'Motherboard', render: (pc: CustomPcProduct) => pc.specsSummary.motherboard },
+                    { label: 'Cooling', render: (pc: CustomPcProduct) => pc.specsSummary.cooler },
+                    { label: 'Power Supply', render: (pc: CustomPcProduct) => pc.specsSummary.psu },
+                    { label: 'Case', render: (pc: CustomPcProduct) => pc.specsSummary.case },
+                    { label: 'Pricing Status', render: (pc: CustomPcProduct) => pc.pricingStatus || 'Verified catalogue' }
+                  ].map((row) => (
+                    <tr key={row.label} className="hover:bg-slate-50/60">
+                      <td className="py-2.5 pr-4 font-semibold text-slate-600">{row.label}</td>
+                      {comparedSystems.map((pc) => (
+                        <td key={`${row.label}-${pc.id}`} className="py-2.5 px-3 text-slate-800">
+                          {row.render(pc)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                  <tr>
+                    <td className="py-3 pr-4 font-semibold text-slate-600">Action</td>
+                    {comparedSystems.map((pc) => (
+                      <td key={`act-${pc.id}`} className="py-3 px-3">
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowCompareModal(false);
+                              handleRequestAddToCart(pc);
+                            }}
+                            className="inline-flex h-8 items-center gap-1 rounded bg-navy px-3 text-[11.5px] font-semibold text-white hover:bg-navy-800"
+                          >
+                            Add to cart
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowCompareModal(false);
+                              onNavigate('prebuilt-detail', { slug: pc.id });
+                            }}
+                            className="inline-flex h-8 items-center rounded border border-slate-300 px-3 text-[11.5px] font-semibold text-navy hover:bg-slate-50"
+                          >
+                            Details
+                          </button>
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

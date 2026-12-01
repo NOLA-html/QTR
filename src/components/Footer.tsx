@@ -164,6 +164,15 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             </li>
             <li>
               <a
+                href="/account"
+                onClick={(e) => go(e, 'account')}
+                className="text-[13.5px] text-slate-400 transition-colors hover:text-white"
+              >
+                Customer account
+              </a>
+            </li>
+            <li>
+              <a
                 href="/admin"
                 onClick={(e) => go(e, 'admin')}
                 className="text-[13.5px] text-slate-400 transition-colors hover:text-white"
