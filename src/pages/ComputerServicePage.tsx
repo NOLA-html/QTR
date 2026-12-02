@@ -18,7 +18,7 @@ import { REPAIR_SERVICES } from '../data/servicesData.ts';
 import { AddToCalendarButton } from '../components/AddToCalendarButton.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
 import { auth } from '../firebase.ts';
-import { saveRepairToFirestore } from '../utils/firestoreSync.ts';
+import { saveRepairToFirestore, saveUpgradeRequestToFirestore } from '../utils/firestoreSync.ts';
 
 interface ComputerServicePageProps {
   initialTab?: 'repair' | 'upgrade';
@@ -170,31 +170,27 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
         throw new Error(res.error || res.data?.error || 'Server error while submitting repair request');
       }
 
-      try {
-        await saveRepairToFirestore({
-          referenceNumber: res.data.referenceNumber,
-          customerUid: auth.currentUser?.uid ?? res.data.customerUid ?? null,
-          customerName: repairCustomerName.trim(),
-          email: repairEmail.trim(),
-          phone: repairPhone.trim(),
-          deviceType: repairDeviceType,
-          manufacturerAndModel: repairManufacturerModel.trim(),
-          operatingSystem: repairOS,
-          repairCategory,
-          problemDescription: repairProblemDescription.trim(),
-          symptoms: repairSymptoms,
-          turnsOn: repairTurnsOn,
-          importantDataAffected: repairImportantDataAffected,
-          serviceSpeed: repairSpeed,
-          expressFee: res.data.expressFee ?? (repairSpeed === 'Express' ? 15 : 0),
-          additionalNotes: repairAdditionalNotes,
-          confirmationEmailStatus: res.data.confirmationEmailStatus || 'pending_dispatch',
-          createdAt: res.data.createdAt || new Date().toISOString(),
-          updatedAt: res.data.updatedAt || res.data.createdAt || new Date().toISOString()
-        });
-      } catch (fsErr) {
-        console.warn('Firestore repair sync warning (ComputerServicePage):', fsErr);
-      }
+      await saveRepairToFirestore({
+        referenceNumber: res.data.referenceNumber,
+        customerUid: auth.currentUser?.uid ?? res.data.customerUid ?? null,
+        customerName: repairCustomerName.trim(),
+        email: repairEmail.trim(),
+        phone: repairPhone.trim(),
+        deviceType: repairDeviceType,
+        manufacturerAndModel: repairManufacturerModel.trim(),
+        operatingSystem: repairOS,
+        repairCategory,
+        problemDescription: repairProblemDescription.trim(),
+        symptoms: repairSymptoms,
+        turnsOn: repairTurnsOn,
+        importantDataAffected: repairImportantDataAffected,
+        serviceSpeed: repairSpeed,
+        expressFee: res.data.expressFee ?? (repairSpeed === 'Express' ? 15 : 0),
+        additionalNotes: repairAdditionalNotes,
+        confirmationEmailStatus: res.data.confirmationEmailStatus || 'pending_dispatch',
+        createdAt: res.data.createdAt || new Date().toISOString(),
+        updatedAt: res.data.updatedAt || res.data.createdAt || new Date().toISOString()
+      });
 
       setRepairSuccessData(res.data);
     } catch (err: any) {
@@ -246,15 +242,36 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
         additionalNotes: upgNotes
       };
 
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        try {
+          const token = await auth.currentUser.getIdToken();
+          headers.Authorization = `Bearer ${token}`;
+        } catch {
+          // Optional auth header
+        }
+      }
+
       const res = await safeFetchJson('/api/upgrades', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload)
       });
 
       if (!res.ok || !res.data?.success) {
         throw new Error(res.error || res.data?.error || 'Server error while submitting upgrade enquiry');
       }
+
+      const upgradeDoc = res.data.upgrade || {
+        id: res.data.referenceNumber,
+        referenceNumber: res.data.referenceNumber,
+        ...payload,
+        serviceSpeed: res.data.serviceSpeed || upgSpeed,
+        expressFee: res.data.expressFee ?? (upgSpeed === 'Express' ? 15 : 0),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      await saveUpgradeRequestToFirestore(upgradeDoc);
 
       setUpgSuccessData(res.data);
     } catch (err: any) {

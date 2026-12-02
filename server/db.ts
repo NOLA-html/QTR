@@ -443,12 +443,17 @@ export interface CustomPrebuiltDraft {
 }
 
 export interface CustomerProfileRecord {
+  customerId?: string;
+  uid?: string | null;
   email: string;
   displayName?: string;
   phone?: string;
+  address?: string;
   suburb?: string;
   state?: string;
   postcode?: string;
+  notes?: string;
+  createdAt?: string;
   updatedAt: string;
 }
 

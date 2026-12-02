@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   type DatabaseSchema,
   type CustomerProfileRecord,
@@ -6,6 +7,12 @@ import {
   buildCustomerSafeRepairDto,
   normalizeRepairStage
 } from './db.ts';
+
+export function computeCustomerIdServer(email: string): string {
+  const normalized = String(email || '').trim().toLowerCase();
+  const digest = crypto.createHash('sha256').update(`qtr_customer:${normalized}`).digest('hex');
+  return `cust-${digest.slice(0, 20)}`;
+}
 
 export interface CustomerAccountOverview {
   email: string;
@@ -49,6 +56,7 @@ export function buildCustomerAccountOverview(
   fallbackDisplayName?: string
 ): CustomerAccountOverview {
   const email = verifiedEmail.trim().toLowerCase();
+  const customerId = computeCustomerIdServer(email);
 
   const existingProfile = db.customerProfiles?.[email];
   const matchedOrder = (db.pcOrders || []).find(
@@ -58,7 +66,20 @@ export function buildCustomerAccountOverview(
     (r) => (r.email || '').trim().toLowerCase() === email
   );
 
+  const orderStreet =
+    matchedOrder?.shippingAddress?.addressLine1 &&
+    matchedOrder.shippingAddress.addressLine1 !== 'Workshop Pick-up'
+      ? matchedOrder.shippingAddress.addressLine1
+      : '';
+  const orderSuburb =
+    matchedOrder?.shippingAddress?.suburb &&
+    matchedOrder.shippingAddress.suburb !== 'Local Pick-up'
+      ? matchedOrder.shippingAddress.suburb
+      : '';
+
   const profile: CustomerProfileRecord = {
+    customerId: existingProfile?.customerId || customerId,
+    uid: existingProfile?.uid ?? null,
     email,
     displayName:
       existingProfile?.displayName ||
@@ -67,9 +88,12 @@ export function buildCustomerAccountOverview(
       fallbackDisplayName ||
       email.split('@')[0],
     phone: existingProfile?.phone || matchedOrder?.phone || matchedRepair?.phone || '',
-    suburb: existingProfile?.suburb || matchedOrder?.shippingAddress?.suburb || '',
+    address: existingProfile?.address ?? orderStreet,
+    suburb: existingProfile?.suburb ?? orderSuburb,
     state: existingProfile?.state || matchedOrder?.shippingAddress?.state || 'VIC',
-    postcode: existingProfile?.postcode || matchedOrder?.shippingAddress?.postcode || '',
+    postcode: existingProfile?.postcode ?? (matchedOrder?.shippingAddress?.postcode && matchedOrder.shippingAddress.postcode !== '0000' ? matchedOrder.shippingAddress.postcode : ''),
+    notes: existingProfile?.notes || '',
+    createdAt: existingProfile?.createdAt || matchedOrder?.createdAt || matchedRepair?.createdAt || new Date().toISOString(),
     updatedAt: existingProfile?.updatedAt || new Date().toISOString()
   };
 

@@ -37,9 +37,18 @@ export const provider = new GoogleAuthProvider();
 CALENDAR_SCOPES.forEach((scope) => {
   provider.addScope(scope);
 });
-
 provider.setCustomParameters({
-  prompt: 'consent',
+  prompt: 'select_account',
+  access_type: 'online'
+});
+
+// Combined Admin Google provider requesting Calendar + Gmail scopes without forcing consent every time
+export const adminGoogleProvider = new GoogleAuthProvider();
+[...CALENDAR_SCOPES, ...GMAIL_SCOPES].forEach((scope) => {
+  adminGoogleProvider.addScope(scope);
+});
+adminGoogleProvider.setCustomParameters({
+  prompt: 'select_account',
   access_type: 'online'
 });
 
@@ -49,6 +58,15 @@ export const gmailProvider = new GoogleAuthProvider();
   gmailProvider.addScope(scope);
 });
 gmailProvider.setCustomParameters({
+  prompt: 'select_account',
+  access_type: 'online'
+});
+
+export const gmailConsentProvider = new GoogleAuthProvider();
+[...CALENDAR_SCOPES, ...GMAIL_SCOPES].forEach((scope) => {
+  gmailConsentProvider.addScope(scope);
+});
+gmailConsentProvider.setCustomParameters({
   prompt: 'consent',
   access_type: 'online'
 });
@@ -58,6 +76,22 @@ let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 let cachedGmailAccessToken: string | null = null;
 let cachedGmailAccountEmail: string | null = null;
+
+export const setInMemoryGoogleTokens = (params: {
+  accessToken?: string | null;
+  gmailAccessToken?: string | null;
+  email?: string | null;
+}) => {
+  if (params.accessToken !== undefined) {
+    cachedAccessToken = params.accessToken || null;
+  }
+  if (params.gmailAccessToken !== undefined) {
+    cachedGmailAccessToken = params.gmailAccessToken || null;
+  }
+  if (params.email !== undefined) {
+    cachedGmailAccountEmail = params.email ? params.email.trim().toLowerCase() : null;
+  }
+};
 
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
@@ -106,10 +140,13 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
   }
 };
 
-export const gmailSignIn = async (): Promise<{ user: User; accessToken: string; email: string } | null> => {
+export const gmailSignIn = async (
+  forceConsent = false
+): Promise<{ user: User; accessToken: string; email: string } | null> => {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, gmailProvider);
+    const chosenProvider = forceConsent ? gmailConsentProvider : gmailProvider;
+    const result = await signInWithPopup(auth, chosenProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken || !result?.user) {
       throw new Error('Failed to obtain Gmail OAuth access token from Google Sign-In');

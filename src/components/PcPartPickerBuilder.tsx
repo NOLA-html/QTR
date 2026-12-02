@@ -66,7 +66,16 @@ import {
   resolveAssemblyPackage
 } from '../utils/pricing.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
-import { fetchProductsFromFirestore } from '../utils/firestoreSync.ts';
+import { auth } from '../firebase.ts';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  fetchProductsFromFirestore,
+  fetchCustomerSavedBuildsFromFirestore,
+  saveSavedBuildToFirestore,
+  deleteSavedBuildFromFirestore,
+  saveCustomPcQuoteToFirestore,
+  mergeRecordsByReference
+} from '../utils/firestoreSync.ts';
 import { useCart } from '../context/CartContext.tsx';
 import {
   computeBuildCostBreakdown,
@@ -252,6 +261,10 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       return [];
     }
   });
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
+  const [savingCloudBuild, setSavingCloudBuild] = useState(false);
+  const [savedBuildCloudStatus, setSavedBuildCloudStatus] = useState<string | null>(null);
+  const [savedBuildCloudError, setSavedBuildCloudError] = useState<string | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [saveBuildName, setSaveBuildName] = useState('');
   const [savedBuildsOpen, setSavedBuildsOpen] = useState(false);
@@ -259,6 +272,14 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
   const [savedBuildDriftReport, setSavedBuildDriftReport] = useState<SavedBuildDriftReport | null>(null);
   const [editingSavedId, setEditingSavedId] = useState<string | null>(null);
   const [editingSavedName, setEditingSavedName] = useState('');
+  const [quoteModalOpen, setQuoteModalOpen] = useState(false);
+  const [quoteName, setQuoteName] = useState('');
+  const [quoteEmail, setQuoteEmail] = useState('');
+  const [quotePhone, setQuotePhone] = useState('');
+  const [quoteNotes, setQuoteNotes] = useState('');
+  const [submittingQuote, setSubmittingQuote] = useState(false);
+  const [quoteSuccessRef, setQuoteSuccessRef] = useState<string | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [pendingSharedBuildParam, setPendingSharedBuildParam] = useState<string | null>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -367,6 +388,64 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       .catch(() => {});
     return () => {
       isMounted = false;
+    };
+  }, []);
+
+  // Sync saved builds from Firestore & QTR Customer Account whenever user auth changes
+  useEffect(() => {
+    let active = true;
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
+      setFirebaseUser(user);
+      if (user?.email) {
+        setQuoteName((prev) => prev || user.displayName || '');
+        setQuoteEmail((prev) => prev || user.email || '');
+      }
+      if (!user) return;
+      try {
+        const token = await user.getIdToken();
+        const [apiRes, fsBuilds] = await Promise.all([
+          safeFetchJson<any>('/api/customer/me', {
+            headers: { Authorization: `Bearer ${token}` }
+          }),
+          fetchCustomerSavedBuildsFromFirestore(user.uid, user.email)
+        ]);
+        if (!active) return;
+        const apiBuilds =
+          apiRes.ok && apiRes.data?.success && Array.isArray(apiRes.data.account?.savedBuilds)
+            ? apiRes.data.account.savedBuilds
+            : [];
+        const localBuilds: SavedBuildEntry[] = (() => {
+          try {
+            const raw = localStorage.getItem(SAVED_BUILDS_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        })();
+        const normalizedMerged = mergeRecordsByReference(
+          mergeRecordsByReference(fsBuilds, apiBuilds),
+          localBuilds
+        )
+          .map((b: any) => ({
+            ...b,
+            savedAt: b.savedAt || b.updatedAt || b.createdAt || new Date().toISOString()
+          }))
+          .slice(0, 25);
+        setSavedBuilds(normalizedMerged);
+        try {
+          localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(normalizedMerged));
+        } catch {}
+      } catch (err: any) {
+        if (active) {
+          setSavedBuildCloudError(err?.message || 'Unable to load cloud saved builds.');
+        }
+      }
+    });
+    return () => {
+      active = false;
+      unsub();
     };
   }, []);
 
@@ -1200,8 +1279,10 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     }
   };
 
-  const handleSaveBuildSnapshot = (e: React.FormEvent) => {
+  const handleSaveBuildSnapshot = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavedBuildCloudError(null);
+    setSavedBuildCloudStatus(null);
     const label = saveBuildName.trim() || `Custom ${platform || 'PC'} Build`;
     const partIds: Record<string, string> = {};
     const partPrices: Record<string, number> = {};
@@ -1211,7 +1292,8 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
         partPrices[p.id] = p.price;
       }
     });
-    const entry: SavedBuildEntry = {
+    const now = new Date().toISOString();
+    let entry: SavedBuildEntry = {
       id: `bld-${Date.now()}`,
       name: label,
       platform,
@@ -1221,9 +1303,45 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
       fanItems: selectedFans.map((f) => ({ id: f.part.id, quantity: f.quantity })),
       assemblyPackageId: selectedAssemblyPackage.id,
       totalAud: grandTotal,
-      savedAt: new Date().toISOString()
+      savedAt: now
     };
-    const next = [entry, ...savedBuilds].slice(0, 15);
+
+    const currentUser = firebaseUser || auth.currentUser;
+    if (currentUser) {
+      setSavingCloudBuild(true);
+      try {
+        const token = await currentUser.getIdToken();
+        const apiRes = await safeFetchJson<any>('/api/customer/saved-builds', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(entry)
+        });
+        if (!apiRes.ok || !apiRes.data?.success || !apiRes.data.savedBuild) {
+          throw new Error(apiRes.error || apiRes.data?.error || 'Failed to save build to QTR account.');
+        }
+        entry = {
+          ...entry,
+          ...apiRes.data.savedBuild,
+          id: apiRes.data.savedBuild.id,
+          savedAt: apiRes.data.savedBuild.updatedAt || now
+        };
+        await saveSavedBuildToFirestore(entry, currentUser);
+        setSavedBuildCloudStatus('Saved to your QTR cloud account and synced across devices.');
+      } catch (err: any) {
+        setSavedBuildCloudError(err?.message || 'Could not save build to your cloud account.');
+        setSavingCloudBuild(false);
+        return;
+      } finally {
+        setSavingCloudBuild(false);
+      }
+    } else {
+      setSavedBuildCloudStatus('Saved on this device only — sign in on the Account page to sync across devices.');
+    }
+
+    const next = [entry, ...savedBuilds.filter((b) => b.id !== entry.id)].slice(0, 25);
     setSavedBuilds(next);
     try {
       localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
@@ -1266,24 +1384,93 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     setSavedBuildsOpen(false);
   };
 
-  const handleDuplicateSavedBuild = (entry: SavedBuildEntry) => {
-    const copy: SavedBuildEntry = {
+  const handleDuplicateSavedBuild = async (entry: SavedBuildEntry) => {
+    setSavedBuildCloudError(null);
+    setSavedBuildCloudStatus(null);
+    const now = new Date().toISOString();
+    let copy: SavedBuildEntry = {
       ...entry,
       id: `bld-${Date.now()}-copy`,
       name: `${entry.name} (Copy)`,
-      savedAt: new Date().toISOString()
+      savedAt: now
     };
-    const next = [copy, ...savedBuilds].slice(0, 15);
+    const currentUser = firebaseUser || auth.currentUser;
+    if (currentUser) {
+      setSavingCloudBuild(true);
+      try {
+        const token = await currentUser.getIdToken();
+        const apiRes = await safeFetchJson<any>('/api/customer/saved-builds', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(copy)
+        });
+        if (!apiRes.ok || !apiRes.data?.success || !apiRes.data.savedBuild) {
+          throw new Error(apiRes.error || apiRes.data?.error || 'Failed to duplicate build in QTR account.');
+        }
+        copy = {
+          ...copy,
+          ...apiRes.data.savedBuild,
+          id: apiRes.data.savedBuild.id,
+          savedAt: apiRes.data.savedBuild.updatedAt || now
+        };
+        await saveSavedBuildToFirestore(copy, currentUser);
+        setSavedBuildCloudStatus('Duplicated build synced to your QTR cloud account.');
+      } catch (err: any) {
+        setSavedBuildCloudError(err?.message || 'Could not duplicate build in your cloud account.');
+        setSavingCloudBuild(false);
+        return;
+      } finally {
+        setSavingCloudBuild(false);
+      }
+    }
+    const next = [copy, ...savedBuilds].slice(0, 25);
     setSavedBuilds(next);
     try {
       localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
     } catch {}
   };
 
-  const handleRenameSavedBuild = (id: string) => {
+  const handleRenameSavedBuild = async (id: string) => {
     const trimmed = editingSavedName.trim();
     if (!trimmed) return;
-    const next = savedBuilds.map((b) => (b.id === id ? { ...b, name: trimmed, savedAt: new Date().toISOString() } : b));
+    setSavedBuildCloudError(null);
+    setSavedBuildCloudStatus(null);
+    const now = new Date().toISOString();
+    const existing = savedBuilds.find((b) => b.id === id);
+    if (!existing) return;
+    const updatedEntry: SavedBuildEntry = { ...existing, name: trimmed, savedAt: now };
+
+    const currentUser = firebaseUser || auth.currentUser;
+    if (currentUser) {
+      setSavingCloudBuild(true);
+      try {
+        const token = await currentUser.getIdToken();
+        const apiRes = await safeFetchJson<any>(`/api/customer/saved-builds/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ name: trimmed })
+        });
+        if (!apiRes.ok && apiRes.status !== 404) {
+          throw new Error(apiRes.error || apiRes.data?.error || 'Failed to rename saved build.');
+        }
+        await saveSavedBuildToFirestore({ ...updatedEntry, updatedAt: now }, currentUser);
+        setSavedBuildCloudStatus('Renamed build synced to cloud account.');
+      } catch (err: any) {
+        setSavedBuildCloudError(err?.message || 'Could not rename saved build.');
+        setSavingCloudBuild(false);
+        return;
+      } finally {
+        setSavingCloudBuild(false);
+      }
+    }
+
+    const next = savedBuilds.map((b) => (b.id === id ? updatedEntry : b));
     setSavedBuilds(next);
     try {
       localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
@@ -1292,7 +1479,12 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     setEditingSavedName('');
   };
 
-  const handleUpdateSavedBuildParts = (id: string) => {
+  const handleUpdateSavedBuildParts = async (id: string) => {
+    setSavedBuildCloudError(null);
+    setSavedBuildCloudStatus(null);
+    const now = new Date().toISOString();
+    const existing = savedBuilds.find((b) => b.id === id);
+    if (!existing) return;
     const partIds: Record<string, string> = {};
     const partPrices: Record<string, number> = {};
     Object.entries(selectedParts).forEach(([cat, p]) => {
@@ -1301,21 +1493,45 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
         partPrices[p.id] = p.price;
       }
     });
-    const next = savedBuilds.map((b) =>
-      b.id === id
-        ? {
-            ...b,
-            platform,
-            partIds,
-            partPrices,
-            extraStorageIds: extraStorage.map((d) => d.id),
-            fanItems: selectedFans.map((f) => ({ id: f.part.id, quantity: f.quantity })),
-            assemblyPackageId: selectedAssemblyPackage.id,
-            totalAud: grandTotal,
-            savedAt: new Date().toISOString()
-          }
-        : b
-    );
+    const updatedEntry: SavedBuildEntry = {
+      ...existing,
+      platform,
+      partIds,
+      partPrices,
+      extraStorageIds: extraStorage.map((d) => d.id),
+      fanItems: selectedFans.map((f) => ({ id: f.part.id, quantity: f.quantity })),
+      assemblyPackageId: selectedAssemblyPackage.id,
+      totalAud: grandTotal,
+      savedAt: now
+    };
+
+    const currentUser = firebaseUser || auth.currentUser;
+    if (currentUser) {
+      setSavingCloudBuild(true);
+      try {
+        const token = await currentUser.getIdToken();
+        const apiRes = await safeFetchJson<any>(`/api/customer/saved-builds/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(updatedEntry)
+        });
+        if (!apiRes.ok && apiRes.status !== 404) {
+          throw new Error(apiRes.error || apiRes.data?.error || 'Failed to update saved build.');
+        }
+        await saveSavedBuildToFirestore({ ...updatedEntry, updatedAt: now }, currentUser);
+      } catch (err: any) {
+        setSavedBuildCloudError(err?.message || 'Could not update saved build in cloud storage.');
+        setSavingCloudBuild(false);
+        return;
+      } finally {
+        setSavingCloudBuild(false);
+      }
+    }
+
+    const next = savedBuilds.map((b) => (b.id === id ? updatedEntry : b));
     setSavedBuilds(next);
     try {
       localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
@@ -1324,12 +1540,101 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
     setSavedBuildDriftNotice('Updated saved build with your active component selections.');
   };
 
-  const handleDeleteSavedBuild = (id: string) => {
+  const handleDeleteSavedBuild = async (id: string) => {
+    setSavedBuildCloudError(null);
+    setSavedBuildCloudStatus(null);
+    const currentUser = firebaseUser || auth.currentUser;
+    if (currentUser) {
+      setSavingCloudBuild(true);
+      try {
+        const token = await currentUser.getIdToken();
+        const apiRes = await safeFetchJson<any>(`/api/customer/saved-builds/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!apiRes.ok && apiRes.status !== 404) {
+          throw new Error(apiRes.error || apiRes.data?.error || 'Failed to delete saved build.');
+        }
+        await deleteSavedBuildFromFirestore(id);
+        setSavedBuildCloudStatus('Deleted build from your QTR cloud account.');
+      } catch (err: any) {
+        setSavedBuildCloudError(err?.message || 'Could not delete saved build from cloud storage.');
+        setSavingCloudBuild(false);
+        return;
+      } finally {
+        setSavingCloudBuild(false);
+      }
+    }
     const next = savedBuilds.filter((b) => b.id !== id);
     setSavedBuilds(next);
     try {
       localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(next));
     } catch {}
+  };
+
+  const handleSubmitBuildQuote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuoteError(null);
+    setQuoteSuccessRef(null);
+    if (!quoteName.trim()) {
+      setQuoteError('Please enter your name.');
+      return;
+    }
+    if (!quoteEmail.trim() || !quoteEmail.includes('@')) {
+      setQuoteError('Please enter a valid email address.');
+      return;
+    }
+    setSubmittingQuote(true);
+    try {
+      const componentsPayload: Record<string, string> = {};
+      Object.entries(selectedParts).forEach(([cat, p]) => {
+        if (p?.name) componentsPayload[cat] = p.name;
+      });
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const activeUser = firebaseUser || auth.currentUser;
+      if (activeUser) {
+        try {
+          const token = await activeUser.getIdToken();
+          headers.Authorization = `Bearer ${token}`;
+        } catch {}
+      }
+      const { ok, data, error } = await safeFetchJson<any>('/api/custom-pc-quotes', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          customerName: quoteName.trim(),
+          email: quoteEmail.trim().toLowerCase(),
+          phone: quotePhone.trim() || undefined,
+          buildType: 'custom_builder',
+          components: componentsPayload,
+          totalEstimatedPrice: grandTotal,
+          useCase: aiUseCase,
+          notes: quoteNotes.trim() || undefined
+        })
+      });
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to submit PC build quote.');
+      }
+      const quoteDoc = data.quote || {
+        id: `pc-${Date.now()}`,
+        referenceNumber: data.referenceNumber,
+        customerName: quoteName.trim(),
+        email: quoteEmail.trim().toLowerCase(),
+        phone: quotePhone.trim() || undefined,
+        buildType: 'custom_builder',
+        components: componentsPayload,
+        totalEstimatedPrice: grandTotal,
+        useCase: aiUseCase,
+        notes: quoteNotes.trim() || ''
+      };
+      await saveCustomPcQuoteToFirestore(quoteDoc);
+      setQuoteSuccessRef(data.referenceNumber);
+      setQuoteNotes('');
+    } catch (err: any) {
+      setQuoteError(err?.message || 'Unable to save PC quote enquiry.');
+    } finally {
+      setSubmittingQuote(false);
+    }
   };
 
   const handleExportBuildJson = () => {
@@ -2572,6 +2877,92 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                   </button>
                 </div>
 
+                {savedBuildCloudError && (
+                  <div className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+                    {savedBuildCloudError}
+                  </div>
+                )}
+
+                {savedBuildCloudStatus && (
+                  <div className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-medium text-sky-900">
+                    {savedBuildCloudStatus}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!compatibilityReport.hasAnyComponent}
+                  onClick={() => {
+                    setQuoteError(null);
+                    setQuoteSuccessRef(null);
+                    setQuoteModalOpen((v) => !v);
+                  }}
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-3 text-[12px] font-semibold text-navy transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-brand-blue" />
+                  Request QTR build quote
+                </button>
+
+                {quoteModalOpen && (
+                  <form onSubmit={handleSubmitBuildQuote} className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-navy">
+                      <span>Request quote ({formatAud(grandTotal)})</span>
+                      <button type="button" onClick={() => setQuoteModalOpen(false)} className="text-slate-400 hover:text-navy">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {quoteSuccessRef ? (
+                      <div className="rounded border border-emerald-200 bg-emerald-50 p-2.5 text-[11px] text-emerald-900 space-y-1">
+                        <div className="font-bold">Quote saved: {quoteSuccessRef}</div>
+                        <div>We will verify Centre Com stock and email final confirmation.</div>
+                      </div>
+                    ) : (
+                      <>
+                        {quoteError && (
+                          <div className="rounded border border-rose-200 bg-rose-50 p-2 text-[11px] text-rose-700">
+                            {quoteError}
+                          </div>
+                        )}
+                        <input
+                          type="text"
+                          value={quoteName}
+                          onChange={(e) => setQuoteName(e.target.value)}
+                          placeholder="Full name *"
+                          className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 text-[11.5px] text-navy"
+                        />
+                        <input
+                          type="email"
+                          value={quoteEmail}
+                          onChange={(e) => setQuoteEmail(e.target.value)}
+                          placeholder="Email address *"
+                          className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 text-[11.5px] text-navy"
+                        />
+                        <input
+                          type="tel"
+                          value={quotePhone}
+                          onChange={(e) => setQuotePhone(e.target.value)}
+                          placeholder="Phone (optional)"
+                          className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 text-[11.5px] text-navy"
+                        />
+                        <textarea
+                          rows={2}
+                          value={quoteNotes}
+                          onChange={(e) => setQuoteNotes(e.target.value)}
+                          placeholder="Any questions or delivery notes..."
+                          className="w-full rounded border border-slate-300 bg-white p-2 text-[11.5px] text-navy"
+                        />
+                        <button
+                          type="submit"
+                          disabled={submittingQuote}
+                          className="w-full rounded bg-navy px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-navy-800 disabled:opacity-50"
+                        >
+                          {submittingQuote ? 'Submitting quote...' : 'Submit quote enquiry'}
+                        </button>
+                      </>
+                    )}
+                  </form>
+                )}
+
                 {saveModalOpen && (
                   <form onSubmit={handleSaveBuildSnapshot} className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
                     <label htmlFor="save-build-name" className="block text-[11px] font-semibold text-navy">
@@ -2595,9 +2986,10 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                       </button>
                       <button
                         type="submit"
-                        className="rounded bg-navy px-3 py-1 text-[11px] font-semibold text-white hover:bg-navy-800"
+                        disabled={savingCloudBuild}
+                        className="rounded bg-navy px-3 py-1 text-[11px] font-semibold text-white hover:bg-navy-800 disabled:opacity-50"
                       >
-                        Save
+                        {savingCloudBuild ? 'Saving...' : 'Save'}
                       </button>
                     </div>
                   </form>
@@ -2606,7 +2998,7 @@ export const PcPartPickerBuilder: React.FC<PcPartPickerBuilderProps> = ({
                 {savedBuildsOpen && (
                   <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-bold text-navy">
-                      <span>Saved builds on this device</span>
+                      <span>{firebaseUser ? 'Saved builds (Cloud + Device)' : 'Saved builds on this device'}</span>
                       <button type="button" onClick={() => setSavedBuildsOpen(false)} className="text-slate-400 hover:text-navy">
                         <X className="w-3.5 h-3.5" />
                       </button>

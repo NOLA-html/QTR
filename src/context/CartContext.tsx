@@ -12,6 +12,10 @@ import {
 } from '../utils/pricing.ts';
 import { BuilderPart } from '../data/builderCatalog.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import {
+  fetchShippingConfigFromFirestore,
+  fetchAssemblyPackagesFromFirestore
+} from '../utils/firestoreSync.ts';
 
 export interface CartItem {
   pc: CustomPcProduct;
@@ -124,16 +128,52 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   const refreshShippingConfig = async () => {
-    const res = await safeFetchJson('/api/config/shipping');
-    if (res.ok && res.data?.success && res.data.config) {
-      setShippingConfig(res.data.config);
+    const [res, fsConfig] = await Promise.all([
+      safeFetchJson('/api/config/shipping'),
+      fetchShippingConfigFromFirestore()
+    ]);
+    const apiConfig = res.ok && res.data?.success ? res.data.config : null;
+    if (fsConfig && apiConfig) {
+      const fsTime = fsConfig.updatedAt ? Date.parse(String(fsConfig.updatedAt)) || 0 : 0;
+      const apiTime = apiConfig.updatedAt ? Date.parse(String(apiConfig.updatedAt)) || 0 : 0;
+      const chosen = fsTime >= apiTime ? fsConfig : apiConfig;
+      setShippingConfig({ ...DEFAULT_SHIPPING_CONFIG, ...chosen });
+    } else if (fsConfig) {
+      setShippingConfig({ ...DEFAULT_SHIPPING_CONFIG, ...fsConfig });
+    } else if (apiConfig) {
+      setShippingConfig(apiConfig);
     }
   };
 
   const refreshAssemblyPackages = async () => {
-    const res = await safeFetchJson('/api/config/assembly-packages');
-    if (res.ok && res.data?.success && Array.isArray(res.data.packages) && res.data.packages.length > 0) {
-      setAssemblyPackages(res.data.packages);
+    const [res, fsPackages] = await Promise.all([
+      safeFetchJson('/api/config/assembly-packages'),
+      fetchAssemblyPackagesFromFirestore()
+    ]);
+    const apiPackages =
+      res.ok && res.data?.success && Array.isArray(res.data.packages) && res.data.packages.length > 0
+        ? res.data.packages
+        : [];
+    if (fsPackages.length > 0) {
+      const byId = new Map<string, any>();
+      apiPackages.forEach((p: any) => byId.set(p.id, p));
+      DEFAULT_ASSEMBLY_PACKAGES.forEach((p) => {
+        if (!byId.has(p.id)) byId.set(p.id, p);
+      });
+      fsPackages.forEach((p: any) => {
+        const existing = byId.get(p.id) || {};
+        byId.set(p.id, { ...existing, ...p });
+      });
+      const merged = Array.from(byId.values())
+        .filter((p) => p.enabled !== false)
+        .sort((a, b) => Number(a.optionNumber || 99) - Number(b.optionNumber || 99));
+      if (merged.length > 0) {
+        setAssemblyPackages(merged);
+        return;
+      }
+    }
+    if (apiPackages.length > 0) {
+      setAssemblyPackages(apiPackages);
     }
   };
 

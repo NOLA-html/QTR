@@ -238,17 +238,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       }
 
       // Persist order to Firestore so customer and admin retain full access across restarts/tabs
-      try {
-        await saveOrderToFirestore({
-          ...data.order,
-          customerUid: auth.currentUser?.uid ?? null,
-          email: payload.email,
-          phone: payload.phone,
-          shippingAddress: payload.shippingAddress
-        });
-      } catch (fsErr) {
-        console.warn('Firestore order persistence warning:', fsErr);
-      }
+      await saveOrderToFirestore({
+        ...data.order,
+        customerUid: auth.currentUser?.uid ?? null,
+        email: payload.email,
+        phone: payload.phone,
+        shippingAddress: payload.shippingAddress
+      });
 
       setShowDisclaimerModal(false);
       setShowPriceChangeModal(false);

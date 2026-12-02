@@ -15,6 +15,35 @@ export function isSmtpConfigured(): boolean {
   );
 }
 
+function maskEmailPreview(email: string | null | undefined): string | null {
+  const trimmed = String(email || '').trim();
+  if (!trimmed) return null;
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx <= 1) return trimmed;
+  return `${trimmed.slice(0, 2)}•••${trimmed.slice(atIdx)}`;
+}
+
+export function getSmtpStatusSummary(): {
+  configured: boolean;
+  host: string | null;
+  port: number;
+  maskedUser: string | null;
+  from: string | null;
+} {
+  const configured = isSmtpConfigured();
+  const host = process.env.SMTP_HOST?.trim() || null;
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.SMTP_USER?.trim() || null;
+  const from = (process.env.SMTP_FROM || user || '').trim() || null;
+  return {
+    configured,
+    host,
+    port: Number.isFinite(port) ? port : 587,
+    maskedUser: maskEmailPreview(user),
+    from
+  };
+}
+
 export async function dispatchOptionalSmtpEmail(params: {
   to: string;
   subject: string;

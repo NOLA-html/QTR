@@ -232,15 +232,15 @@ const RESEARCHED_BLUEPRINTS: ResearchedPrebuiltBlueprint[] = [
     accentColor: 'blue',
     badge: 'Mid-range',
     description:
-      'Step onto AM5 with zero bottlenecks: Ryzen 5 7600 cooled by DeepCool AK400, ASUS TUF Gaming B650EM-PLUS WIFI, 32GB Kingston Fury Beast DDR5-6000, and Gigabyte RTX 5060 Eagle OC inside the Corsair 4000D Airflow.',
+      'Step onto AM5 with zero bottlenecks: Ryzen 5 7600X cooled by DeepCool AK400, ASUS TUF Gaming B650EM-PLUS WIFI, 32GB Kingston Fury Beast DDR5-6000, and Gigabyte RTX 5060 Eagle OC inside the Corsair 4000D Airflow.',
     aboutParagraphs: [
       '32GB DDR5 dual-channel RAM ensures smooth modern AAA games alongside background Discord, browser tabs, and OBS recording.',
       'Long-term AM5 upgrade path makes future CPU swaps effortless.'
     ],
     targetAudience: 'Everyday 1080p/1440p gamers, hobbyist editors, and multi-monitor users wanting 32GB DDR5.',
-    researchSummary: 'Balanced 32GB DDR5-6000 + Ryzen 5 7600 AM5 architecture inside Corsair 4000D Airflow.',
+    researchSummary: 'Balanced 32GB DDR5-6000 + Ryzen 5 7600X AM5 architecture inside Corsair 4000D Airflow.',
     partIds: {
-      cpu: 'cpu-r5-7600',
+      cpu: 'cpu-r5-7600x',
       cooler: 'cooler-deepcool-ak400',
       motherboard: 'mb-asus-tuf-b650em-plus',
       gpu: 'gpu-gigabyte-5060-eagle',

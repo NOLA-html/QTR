@@ -132,7 +132,6 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
   const [submittedTrackingPath, setSubmittedTrackingPath] = useState<string | null>(null);
   const [copiedTrackLink, setCopiedTrackLink] = useState(false);
   const [submittedSummary, setSubmittedSummary] = useState<any | null>(null);
-  const [firestoreWarning, setFirestoreWarning] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialCategory) {
@@ -274,7 +273,6 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
       : issueDescription.trim();
 
     setSubmitting(true);
-    setFirestoreWarning(null);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (auth.currentUser) {
@@ -312,38 +310,31 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
         throw new Error(fetchErr || data?.error || 'Could not submit repair request.');
       }
 
-      // Persist permanently to Firestore (/repairs/{ref} + /trackingLookup/{hash})
-      try {
-        await saveRepairToFirestore({
-          referenceNumber: data.referenceNumber,
-          customerUid: auth.currentUser?.uid ?? data.customerUid ?? null,
-          customerName: customerName.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          preferredContactMethod,
-          smsOptIn,
-          deviceType,
-          manufacturerAndModel: model.trim() || 'Not specified',
-          operatingSystem: operatingSystem || 'Not sure',
-          repairCategory: serviceRequired,
-          problemDescription: combinedDescription,
-          turnsOn,
-          importantDataAffected: 'Not sure',
-          serviceSpeed: data.serviceSpeed || serviceSpeed,
-          expressFee: data.expressFee ?? (serviceSpeed === 'Express' ? 15 : 0),
-          additionalNotes: attachedFileName ? `Photo attached: ${attachedFileName}` : '',
-          attachmentFileName: attachedFilePayload?.fileName || null,
-          confirmationEmailStatus: data.confirmationEmailStatus || 'pending_dispatch',
-          createdAt: data.createdAt || new Date().toISOString(),
-          updatedAt: data.updatedAt || data.createdAt || new Date().toISOString(),
-          estimatedCompletion: data.estimatedCompletion || null
-        });
-      } catch (fsErr: any) {
-        console.warn('Firestore repair persistence warning:', fsErr);
-        setFirestoreWarning(
-          'Your repair was logged, though cloud backup sync had a temporary delay. Keep your reference number handy.'
-        );
-      }
+      // Persist permanently to Firestore (/repairs/{ref}, /trackingLookup/{hash}, /publicRepairStatus/{refHash}, /customers/{customerId})
+      await saveRepairToFirestore({
+        referenceNumber: data.referenceNumber,
+        customerUid: auth.currentUser?.uid ?? data.customerUid ?? null,
+        customerName: customerName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        preferredContactMethod,
+        smsOptIn,
+        deviceType,
+        manufacturerAndModel: model.trim() || 'Not specified',
+        operatingSystem: operatingSystem || 'Not sure',
+        repairCategory: serviceRequired,
+        problemDescription: combinedDescription,
+        turnsOn,
+        importantDataAffected: 'Not sure',
+        serviceSpeed: data.serviceSpeed || serviceSpeed,
+        expressFee: data.expressFee ?? (serviceSpeed === 'Express' ? 15 : 0),
+        additionalNotes: attachedFileName ? `Photo attached: ${attachedFileName}` : '',
+        attachmentFileName: attachedFilePayload?.fileName || null,
+        confirmationEmailStatus: data.confirmationEmailStatus || 'pending_dispatch',
+        createdAt: data.createdAt || new Date().toISOString(),
+        updatedAt: data.updatedAt || data.createdAt || new Date().toISOString(),
+        estimatedCompletion: data.estimatedCompletion || null
+      });
 
       setSubmittedRef(data.referenceNumber);
       setSubmittedTrackingPath(
@@ -568,12 +559,6 @@ export const RepairsPage: React.FC<RepairsPageProps> = ({
                         <strong>Fault attachment saved:</strong> {submittedSummary.attachmentFileName}
                       </div>
                     )}
-                  </div>
-                )}
-
-                {firestoreWarning && (
-                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] text-amber-800">
-                    {firestoreWarning}
                   </div>
                 )}
 

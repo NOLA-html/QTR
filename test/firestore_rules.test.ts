@@ -42,10 +42,34 @@ test('firebase-blueprint.json defines core entities matching firestore.rules col
   assert.ok(entities.TrackingLookup);
   assert.ok(entities.Product);
   assert.ok(entities.PcOrder);
+  assert.ok(entities.AdminSetting);
+  assert.ok(entities.PublicRepairStatus);
 
   assert.ok(blueprint.firestore?.['/repairs/{repairId}']);
   assert.ok(blueprint.firestore?.['/trackingLookup/{lookupHash}']);
   assert.ok(blueprint.firestore?.['/pcOrders/{orderId}']);
   assert.ok(blueprint.firestore?.['/products/{productId}']);
   assert.ok(blueprint.firestore?.['/users/{uid}']);
+  assert.ok(blueprint.firestore?.['/adminSettings/{settingId}']);
+  assert.ok(blueprint.firestore?.['/publicRepairStatus/{refHash}']);
+});
+
+test('firestore.rules secures adminSettings against plaintext secrets and exposes strictly non-PII publicRepairStatus', () => {
+  assert.match(rulesContent, /match \/adminSettings\/\{settingId\}/);
+  assert.match(rulesContent, /function isValidAdminSetting\(data, settingId\)/);
+  assert.match(rulesContent, /'ciphertext', 'maskedPreview'/);
+  assert.doesNotMatch(
+    rulesContent.slice(rulesContent.indexOf('function isValidAdminSetting')),
+    /hasOnly\(\[[^\]]*'apiKey'/
+  );
+
+  assert.match(rulesContent, /match \/publicRepairStatus\/\{refHash\}/);
+  assert.match(rulesContent, /function isValidPublicRepairStatus\(data, refHash\)/);
+  const pubFn = rulesContent.slice(
+    rulesContent.indexOf('function isValidPublicRepairStatus'),
+    rulesContent.indexOf('// 4. Customer Profiles')
+  );
+  for (const piiField of ['customerName', 'email', 'phone', 'problemDescription', 'privateAdminNotes', 'repairQuote']) {
+    assert.equal(pubFn.includes(`'${piiField}'`), false, `publicRepairStatus must never permit PII field ${piiField}`);
+  }
 });

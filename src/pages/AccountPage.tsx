@@ -27,10 +27,21 @@ import { safeFetchJson } from '../utils/safeFetch.ts';
 import { formatAud } from '../utils/pricing.ts';
 import {
   fetchCustomerOrdersFromFirestore,
+  fetchCustomerQuotesFromFirestore,
+  fetchCustomerRecordByEmail,
   fetchCustomerRepairsFromFirestore,
+  fetchCustomerSavedBuildsFromFirestore,
+  fetchCustomerUpgradesFromFirestore,
+  fetchUserProfileFromFirestore,
+  saveSavedBuildToFirestore,
+  deleteSavedBuildFromFirestore,
   upsertUserProfileToFirestore
 } from '../utils/firestoreSync.ts';
-import { mergeRecordsByReference } from '../utils/trackingLookup.ts';
+import {
+  computeCustomerId,
+  mergeRecordsByReference,
+  pickNewestCustomerProfile
+} from '../utils/trackingLookup.ts';
 
 interface AccountPageProps {
   onNavigate: (page: string, params?: Record<string, string>) => void;
@@ -48,8 +59,10 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
   const [activeTab, setActiveTab] = useState<'orders' | 'repairs' | 'builds' | 'notifications' | 'profile'>('orders');
 
   // Profile edit form
+  const [customerId, setCustomerId] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
   const [suburb, setSuburb] = useState('');
   const [stateCode, setStateCode] = useState('VIC');
   const [postcode, setPostcode] = useState('');
@@ -74,27 +87,53 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
     try {
       const token = await user.getIdToken();
       const verifiedEmail = user.emailVerified ? user.email : null;
-      const [apiRes, fsOrders, fsRepairs] = await Promise.all([
+      const derivedCustomerId = user.email ? await computeCustomerId(user.email) : '';
+
+      const [
+        apiRes,
+        fsUserProfile,
+        fsCustomerProfile,
+        fsOrders,
+        fsRepairs,
+        fsBuilds,
+        fsUpgrades,
+        fsQuotes
+      ] = await Promise.all([
         safeFetchJson<any>('/api/customer/me', {
           headers: { Authorization: `Bearer ${token}` }
         }),
+        fetchUserProfileFromFirestore(user.uid),
+        verifiedEmail ? fetchCustomerRecordByEmail(verifiedEmail) : Promise.resolve(null),
         fetchCustomerOrdersFromFirestore(user.uid, verifiedEmail),
-        fetchCustomerRepairsFromFirestore(user.uid, verifiedEmail)
+        fetchCustomerRepairsFromFirestore(user.uid, verifiedEmail),
+        fetchCustomerSavedBuildsFromFirestore(user.uid, verifiedEmail),
+        fetchCustomerUpgradesFromFirestore(user.uid, verifiedEmail),
+        fetchCustomerQuotesFromFirestore(user.uid, verifiedEmail)
       ]);
 
       const { ok, data, error } = apiRes;
-      if ((!ok || !data?.success) && fsOrders.length === 0 && fsRepairs.length === 0) {
+      if (
+        (!ok || !data?.success) &&
+        !fsUserProfile &&
+        !fsCustomerProfile &&
+        fsOrders.length === 0 &&
+        fsRepairs.length === 0 &&
+        fsBuilds.length === 0
+      ) {
         throw new Error(error || data?.error || 'Could not load your QTR account records.');
       }
 
       const baseAccount = data?.account || {
         profile: {
+          customerId: derivedCustomerId,
           email: user.email || '',
           displayName: user.displayName || '',
           phone: '',
+          address: '',
           suburb: '',
           state: 'VIC',
-          postcode: ''
+          postcode: '',
+          updatedAt: ''
         },
         orders: [],
         repairs: [],
@@ -104,22 +143,50 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
         notifications: []
       };
 
+      const mergedProfile = pickNewestCustomerProfile([
+        baseAccount.profile,
+        fsUserProfile,
+        fsCustomerProfile
+      ]);
+
       const mergedOrders = mergeRecordsByReference(fsOrders, baseAccount.orders || []);
       const mergedRepairs = mergeRecordsByReference(fsRepairs, baseAccount.repairs || []);
+      const mergedBuilds = mergeRecordsByReference(fsBuilds, baseAccount.savedBuilds || []);
+      const mergedUpgrades = mergeRecordsByReference(fsUpgrades, baseAccount.upgrades || []);
+      const mergedQuotes = mergeRecordsByReference(fsQuotes, baseAccount.quotes || []);
 
       setAccountData({
         ...baseAccount,
+        profile: {
+          ...mergedProfile,
+          customerId: mergedProfile.customerId || derivedCustomerId
+        },
         orders: mergedOrders,
-        repairs: mergedRepairs
+        repairs: mergedRepairs,
+        savedBuilds: mergedBuilds,
+        upgrades: mergedUpgrades,
+        quotes: mergedQuotes
       });
-      const prof = baseAccount.profile || {};
-      setDisplayName(prof.displayName || user.displayName || '');
-      setPhone(prof.phone || '');
-      setSuburb(prof.suburb || '');
-      setStateCode(prof.state || 'VIC');
-      setPostcode(prof.postcode || '');
 
-      await upsertUserProfileToFirestore(user);
+      setCustomerId(mergedProfile.customerId || derivedCustomerId);
+      setDisplayName(mergedProfile.displayName || user.displayName || '');
+      setPhone(mergedProfile.phone || '');
+      setAddress(mergedProfile.address || '');
+      setSuburb(mergedProfile.suburb || '');
+      setStateCode(mergedProfile.state || 'VIC');
+      setPostcode(mergedProfile.postcode || '');
+
+      // Bootstrap Firestore user/customer record on first sign-in or backfill missing address/phone
+      if (!fsUserProfile || !fsCustomerProfile) {
+        await upsertUserProfileToFirestore(user, {
+          displayName: mergedProfile.displayName || user.displayName || '',
+          phone: mergedProfile.phone || '',
+          address: mergedProfile.address || '',
+          suburb: mergedProfile.suburb || '',
+          state: mergedProfile.state || 'VIC',
+          postcode: mergedProfile.postcode || ''
+        });
+      }
     } catch (err: any) {
       setDataError(err?.message || 'Failed to load account.');
     } finally {
@@ -159,36 +226,44 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
     if (!firebaseUser) return;
     setSavingProfile(true);
     setProfileNotice(null);
+    setDataError(null);
     try {
       const token = await firebaseUser.getIdToken();
-      const { ok, data, error } = await safeFetchJson<any>('/api/customer/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          displayName,
-          phone,
-          suburb,
-          state: stateCode,
-          postcode
+      const [apiRes] = await Promise.all([
+        safeFetchJson<any>('/api/customer/profile', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            displayName: displayName.trim(),
+            phone: phone.trim(),
+            address: address.trim(),
+            suburb: suburb.trim(),
+            state: stateCode.trim() || 'VIC',
+            postcode: postcode.trim()
+          })
+        }),
+        upsertUserProfileToFirestore(firebaseUser, {
+          displayName: displayName.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
+          suburb: suburb.trim(),
+          state: stateCode.trim() || 'VIC',
+          postcode: postcode.trim(),
+          overwriteEmpty: true
         })
-      });
+      ]);
+      const { ok, data, error } = apiRes;
       if (!ok || !data?.success) {
         throw new Error(error || data?.error || 'Failed to save profile.');
       }
-      await upsertUserProfileToFirestore(firebaseUser, {
-        displayName,
-        phone,
-        suburb,
-        state: stateCode,
-        postcode
-      });
-      setProfileNotice('Profile preferences saved.');
+      setProfileNotice('Profile details saved permanently to your QTR customer record.');
       await loadAccountData(firebaseUser);
     } catch (err: any) {
-      setDataError(err?.message || 'Could not update profile.');
+      setProfileNotice(null);
+      setDataError(err?.message || 'Could not save profile to database. Please try again.');
     } finally {
       setSavingProfile(false);
     }
@@ -216,33 +291,61 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const handleRenameSavedBuild = async (buildId: string) => {
+  const handleRenameSavedBuild = async (build: any) => {
     if (!firebaseUser || !renamingBuildValue.trim()) return;
-    const token = await firebaseUser.getIdToken();
-    const { ok } = await safeFetchJson(`/api/customer/saved-builds/${encodeURIComponent(buildId)}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify({ name: renamingBuildValue.trim() })
-    });
-    if (ok) {
+    setDataError(null);
+    const trimmed = renamingBuildValue.trim();
+    try {
+      const token = await firebaseUser.getIdToken();
+      const { ok, error, data } = await safeFetchJson<any>(
+        `/api/customer/saved-builds/${encodeURIComponent(build.id)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ name: trimmed })
+        }
+      );
+      if (!ok && data?.error !== 'Saved build not found') {
+        throw new Error(error || data?.error || 'Failed to rename saved build');
+      }
+      await saveSavedBuildToFirestore(
+        {
+          ...build,
+          name: trimmed,
+          updatedAt: new Date().toISOString()
+        },
+        firebaseUser
+      );
       setRenamingBuildId(null);
       setRenamingBuildValue('');
       await loadAccountData(firebaseUser);
+    } catch (err: any) {
+      setDataError(err?.message || 'Could not rename saved build.');
     }
   };
 
   const handleDeleteSavedBuild = async (buildId: string) => {
     if (!firebaseUser) return;
-    const token = await firebaseUser.getIdToken();
-    const { ok } = await safeFetchJson(`/api/customer/saved-builds/${encodeURIComponent(buildId)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (ok) {
+    setDataError(null);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const { ok, error, data } = await safeFetchJson<any>(
+        `/api/customer/saved-builds/${encodeURIComponent(buildId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+      if (!ok && data?.error !== 'Saved build not found') {
+        throw new Error(error || data?.error || 'Failed to delete saved build');
+      }
+      await deleteSavedBuildFromFirestore(buildId);
       await loadAccountData(firebaseUser);
+    } catch (err: any) {
+      setDataError(err?.message || 'Could not delete saved build.');
     }
   };
 
@@ -561,7 +664,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
                               />
                               <button
                                 type="button"
-                                onClick={() => handleRenameSavedBuild(b.id)}
+                                onClick={() => handleRenameSavedBuild(b)}
                                 className="h-8 rounded bg-navy px-3 text-[11.5px] font-semibold text-white"
                               >
                                 Save
@@ -614,6 +717,28 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
                       </div>
                     ))
                   )}
+                  {(accountData?.quotes || []).length > 0 && (
+                    <div className="pt-4 space-y-3 border-t border-slate-200">
+                      <h3 className="font-heading text-[14px] font-bold text-navy">Submitted PC Quote Enquiries</h3>
+                      {accountData.quotes.map((q: any) => (
+                        <div key={q.id} className="rounded-md border border-slate-200 bg-white p-4 flex items-center justify-between gap-3">
+                          <div>
+                            <span className="font-mono text-[12px] font-bold text-brand-blue">{q.referenceNumber}</span>
+                            <div className="font-heading text-[14.5px] font-bold text-navy">
+                              {q.prebuiltName || q.buildType || 'Custom PC Quote'}
+                            </div>
+                            <div className="text-[11.5px] text-slate-500">
+                              {q.totalEstimatedPrice ? formatAud(q.totalEstimatedPrice) : 'Quote request'} ·{' '}
+                              {q.createdAt ? new Date(q.createdAt).toLocaleDateString('en-AU') : ''}
+                            </div>
+                          </div>
+                          <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-navy">
+                            {q.status || 'Received'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -640,7 +765,14 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
 
               {activeTab === 'profile' && (
                 <form onSubmit={handleSaveProfile} className="max-w-lg rounded-md border border-slate-200 bg-white p-6 space-y-4">
-                  <h2 className="font-heading text-[17px] font-bold text-navy">Contact &amp; Delivery Profile</h2>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-heading text-[17px] font-bold text-navy">Contact &amp; Delivery Profile</h2>
+                    {customerId && (
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-bold text-slate-600">
+                        ID: {customerId}
+                      </span>
+                    )}
+                  </div>
                   {profileNotice && (
                     <div className="flex items-center gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -674,6 +806,17 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="04xx xxx xxx"
+                      className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12.5px] text-navy"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="acc-address" className="block text-[12px] font-semibold text-navy mb-1">Street Address</label>
+                    <input
+                      id="acc-address"
+                      type="text"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="Street number and name"
                       className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12.5px] text-navy"
                     />
                   </div>

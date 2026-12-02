@@ -31,7 +31,7 @@ export const SUPPORTED_GEMINI_MODELS = [
 
 const ALLOWED_MODEL_IDS = new Set<string>(SUPPORTED_GEMINI_MODELS.map((m) => m.id));
 
-interface EncryptedSecretFile {
+export interface EncryptedSecretFile {
   v: 1;
   iv: string;
   tag: string;
@@ -124,6 +124,82 @@ function readSecretEnvelope(): EncryptedSecretFile | null {
   } catch {
     return null;
   }
+}
+
+export function getEncryptedSecretEnvelopeForFirestore(): EncryptedSecretFile | null {
+  return readSecretEnvelope();
+}
+
+export function hydrateEncryptedSecretEnvelope(
+  envelopeInput: Partial<EncryptedSecretFile> | null | undefined,
+  configMeta?: Partial<GeminiAutomationConfig> | null,
+  adminEmail = 'Workshop Admin'
+): { hydrated: boolean; maskedPreview?: string; error?: string } {
+  if (
+    !envelopeInput ||
+    Number(envelopeInput.v || 1) !== 1 ||
+    typeof envelopeInput.iv !== 'string' ||
+    typeof envelopeInput.tag !== 'string' ||
+    typeof envelopeInput.ciphertext !== 'string' ||
+    !envelopeInput.iv.trim() ||
+    !envelopeInput.tag.trim() ||
+    !envelopeInput.ciphertext.trim()
+  ) {
+    return { hydrated: false, error: 'Missing or invalid encrypted Gemini envelope.' };
+  }
+
+  const candidate: EncryptedSecretFile = {
+    v: 1,
+    iv: envelopeInput.iv.trim(),
+    tag: envelopeInput.tag.trim(),
+    ciphertext: envelopeInput.ciphertext.trim(),
+    maskedPreview: String(envelopeInput.maskedPreview || '••••••••').slice(0, 64),
+    updatedAt: String(envelopeInput.updatedAt || new Date().toISOString()),
+    updatedBy: String(envelopeInput.updatedBy || adminEmail)
+  };
+
+  const decrypted = decryptSecret(candidate);
+  if (!decrypted) {
+    return {
+      hydrated: false,
+      error:
+        'Saved Firestore Gemini vault could not be decrypted on this server instance. Set QTR_SECRETS_KEY consistently in Vercel or re-save your API key once.'
+    };
+  }
+
+  getWritableDataDir();
+  const secretPath = getWritableDataPath(SECRET_FILENAME);
+  fs.writeFileSync(secretPath, JSON.stringify(candidate, null, 2), { mode: 0o600 });
+
+  if (configMeta && typeof configMeta === 'object') {
+    updateGeminiAutomationConfig(
+      {
+        selectedModel: configMeta.selectedModel,
+        autoApplyVerifiedMatches: configMeta.autoApplyVerifiedMatches,
+        lastTestedAt: configMeta.lastTestedAt ?? undefined,
+        lastTestOk: configMeta.lastTestOk ?? undefined,
+        lastTestModel: configMeta.lastTestModel ?? undefined,
+        lastTestMessage: configMeta.lastTestMessage ?? undefined,
+        lastTestError: configMeta.lastTestError ?? undefined,
+        lastSuccessfulConnectedAt: configMeta.lastSuccessfulConnectedAt ?? undefined,
+        lastSuccessfulModel: configMeta.lastSuccessfulModel ?? undefined,
+        lastTestLatencyMs: configMeta.lastTestLatencyMs ?? undefined,
+        lastRunAt: configMeta.lastRunAt ?? undefined,
+        lastRunSummary: configMeta.lastRunSummary ?? undefined
+      },
+      adminEmail
+    );
+  }
+
+  appendSecurityLog({
+    actorEmail: adminEmail,
+    action: 'hydrate_gemini_api_key',
+    target: 'gemini_settings',
+    outcome: 'allowed',
+    detail: `Hydrated encrypted Gemini API key from Firestore vault (${candidate.maskedPreview})`
+  });
+
+  return { hydrated: true, maskedPreview: candidate.maskedPreview };
 }
 
 export function getAdminStoredGeminiApiKey(): string | null {

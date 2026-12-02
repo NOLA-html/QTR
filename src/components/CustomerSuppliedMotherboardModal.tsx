@@ -18,6 +18,7 @@ import {
 import type { BuilderPart } from '../data/builderCatalog.ts';
 import type { ResearchedMotherboardSpecs, MotherboardCompatibilityReport } from '../../server/aiMotherboardResearcher.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { saveCustomerMotherboardToFirestore } from '../utils/firestoreSync.ts';
 
 interface CustomerSuppliedMotherboardModalProps {
   isOpen: boolean;
@@ -127,6 +128,10 @@ export const CustomerSuppliedMotherboardModal: React.FC<CustomerSuppliedMotherbo
 
       if (!ok || !data?.success) {
         throw new Error(error || data?.error || 'Failed to research motherboard specifications');
+      }
+
+      if (data.record) {
+        await saveCustomerMotherboardToFirestore(data.record);
       }
 
       setResearchedSpecs(data.researchedSpecs);

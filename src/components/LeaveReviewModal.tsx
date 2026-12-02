@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Star, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { saveReviewToFirestore } from '../utils/firestoreSync.ts';
 
 interface LeaveReviewModalProps {
   isOpen: boolean;
@@ -53,6 +54,16 @@ export const LeaveReviewModal: React.FC<LeaveReviewModalProps> = ({
       if (!ok || !data?.success) {
         throw new Error(fetchError || data?.error || 'Failed to submit review');
       }
+
+      const rev = data.review || {
+        id: `rev-${Date.now()}`,
+        name: name.trim(),
+        date: new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
+        rating,
+        text: text.trim(),
+        serviceType: serviceType.trim() || 'Other'
+      };
+      await saveReviewToFirestore(rev);
 
       setSuccess(true);
       onReviewSubmitted?.();

@@ -29,6 +29,7 @@ import {
   fetchCustomerOrdersFromFirestore,
   fetchCustomerRepairsFromFirestore,
   fetchGuestTrackingFromFirestore,
+  fetchPublicRepairStatusFromFirestore,
   updateCustomerRepairQuoteInFirestore
 } from '../utils/firestoreSync.ts';
 import { mergeRecordsByReference } from '../utils/trackingLookup.ts';
@@ -114,7 +115,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
     setQuoteFeedback(null);
 
     try {
-      const [apiRes, fsGuestRecord] = await Promise.all([
+      const [apiRes, fsGuestRecord, fsPublicRepair] = await Promise.all([
         safeFetchJson('/api/track', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -123,7 +124,8 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
             email: em || undefined
           })
         }),
-        em ? fetchGuestTrackingFromFirestore(q, em) : Promise.resolve(null)
+        em ? fetchGuestTrackingFromFirestore(q, em) : Promise.resolve(null),
+        !em ? fetchPublicRepairStatusFromFirestore(q) : Promise.resolve(null)
       ]);
 
       // Also check signed-in customer's own Firestore records by reference
@@ -139,7 +141,8 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
         ? { ...signedInRepair, recordType: 'repair', accessMode: 'email' }
         : null;
 
-      const fsBest = fsOwnedMatch || fsGuestRecord;
+      const fsVerifiedBest = fsOwnedMatch || fsGuestRecord;
+      const fsBest = fsVerifiedBest || fsPublicRepair;
       const { ok, data, error: fetchErr } = apiRes;
 
       if (ok && data?.success && data?.record) {
@@ -148,10 +151,13 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
           const mergedArr = mergeRecordsByReference([fsBest], [data.record]);
           if (mergedArr[0]) mergedRecord = mergedArr[0];
         }
+        const resolvedMode = fsVerifiedBest
+          ? 'email'
+          : data.accessMode || fsBest?.accessMode || 'reference_only';
         setRequiresEmail(false);
         setRecordData(mergedRecord);
         setRecordType(data.type || (fsBest?.recordType === 'pc_order' ? 'pc_order' : 'repair'));
-        setAccessMode(fsBest ? 'email' : data.accessMode || 'reference_only');
+        setAccessMode(resolvedMode);
         return;
       }
 
@@ -159,7 +165,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
         setRequiresEmail(false);
         setRecordData(fsBest);
         setRecordType(fsBest.recordType === 'pc_order' ? 'pc_order' : 'repair');
-        setAccessMode('email');
+        setAccessMode(fsVerifiedBest ? 'email' : 'reference_only');
         return;
       }
 
@@ -335,7 +341,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
               <div>
                 <label htmlFor="track-email" className="text-[12.5px] font-semibold text-slate-700">
-                  Customer email {requiresEmail ? <span className="text-rose-600">*</span> : <span className="text-slate-400 font-normal">(required for PC orders)</span>}
+                  Customer email {requiresEmail ? <span className="text-rose-600">*</span> : <span className="text-slate-400 font-normal">(optional for repairs — required for PC orders)</span>}
                 </label>
                 <input
                   id="track-email"
@@ -343,7 +349,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                   required={requiresEmail}
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder="Optional for repair status"
                   className="mt-1.5 h-11 w-full rounded-md border border-slate-300 px-3.5 text-[13.5px] text-navy placeholder:text-slate-400 focus:border-brand-blue focus:outline-none"
                 />
               </div>
@@ -360,7 +366,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
 
             <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-brand-blue" />
-              Enter your Reference Number and Email to restore full tracking details permanently across tabs/devices, or sign in with Google below. Personal details remain hidden on bare reference lookups.
+              Enter only your Repair Reference Number to check repair progress permanently (personal details stay hidden). Add your email or sign in with Google to view full fault notes, quotes, or Custom PC Orders.
             </p>
 
             {error && (
@@ -874,7 +880,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                 </div>
               </div>
 
-              {recordData.technicianNotes && (
+              {accessMode === 'email' && recordData.technicianNotes && (
                 <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-[12.5px] text-slate-700">
                   <strong className="text-navy">Technician Notes:</strong> {recordData.technicianNotes}
                 </div>
@@ -964,8 +970,14 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                 </div>
               )}
 
-              {/* Interactive Repair Quote Card */}
-              {recordData.repairQuote && typeof recordData.repairQuote.amountAUD === 'number' && (
+              {accessMode !== 'email' && normalizeRepairStage(recordData.status) === 'Awaiting Customer Approval' && (
+                <div className="rounded-md border border-sky-200 bg-sky-50/70 p-4 text-[12.5px] text-slate-700">
+                  <strong className="text-navy">Repair Quote Prepared:</strong> Enter your customer email above or sign in with Google to view your quote amount and approve or decline.
+                </div>
+              )}
+
+              {/* Interactive Repair Quote Card (Email/Google verified only) */}
+              {accessMode === 'email' && recordData.repairQuote && typeof recordData.repairQuote.amountAUD === 'number' && (
                 <div className="rounded-md border border-sky-200 bg-sky-50/60 p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">

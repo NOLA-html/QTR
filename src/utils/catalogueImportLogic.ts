@@ -8,12 +8,44 @@ export const CATALOGUE_CORE_CATEGORIES = [
   'case',
   'cooler',
   'fan',
+  'thermal_paste',
   'monitor',
   'keyboard',
   'mouse',
   'headset',
   'networking',
   'cables_accessories'
+] as const;
+
+export const INTERNAL_TOWER_IMPORT_CATEGORIES = [
+  'cpu',
+  'motherboard',
+  'ram',
+  'gpu',
+  'storage',
+  'psu',
+  'case',
+  'cooler',
+  'fan',
+  'fans',
+  'thermal_paste',
+  'rgb_accessory',
+  'accessories',
+  'cables_accessories',
+  'networking',
+  'os'
+] as const;
+
+export const EXTERNAL_PERIPHERAL_IMPORT_CATEGORIES = [
+  'peripherals',
+  'monitor',
+  'keyboard',
+  'mouse',
+  'headset',
+  'microphone',
+  'mousepad',
+  'speakers',
+  'controller'
 ] as const;
 
 export function isNonPlaceholderImageCandidate(url: string | null | undefined): boolean {
@@ -250,6 +282,8 @@ export function validateImportRows(rows: any[], existing: any[]) {
     if (raw.socket) specs.socket = String(raw.socket).trim();
     if (raw.chipset) specs.chipset = String(raw.chipset).trim();
     if (raw.ramType) specs.ramType = String(raw.ramType).trim();
+    if (raw.capacity) specs.capacity = String(raw.capacity).trim();
+    if (raw.gpuChipset) specs.gpuChipset = String(raw.gpuChipset).trim();
     if (raw.formFactor) specs.formFactor = String(raw.formFactor).trim();
     if (raw.platform) specs.platform = String(raw.platform).trim();
     if (raw.storageType) specs.storageType = String(raw.storageType).trim();
@@ -325,20 +359,36 @@ export function computeCatalogueCoverageSummary(products: any[]) {
   for (const cat of CATALOGUE_CORE_CATEGORIES) {
     byCategory[cat] = { total: 0, published: 0, awaitingImage: 0 };
   }
+  const internalSet = new Set<string>(INTERNAL_TOWER_IMPORT_CATEGORIES);
+  const peripheralSet = new Set<string>(EXTERNAL_PERIPHERAL_IMPORT_CATEGORIES);
+  let connectedToBuilderCount = 0;
+
   for (const p of products || []) {
     const cat = String(p?.category || 'accessories').toLowerCase();
-    if (!byCategory[cat]) {
-      byCategory[cat] = { total: 0, published: 0, awaitingImage: 0 };
+    const normCat = cat === 'fans' ? 'fan' : cat === 'accessories' ? 'cables_accessories' : cat;
+    if (!byCategory[normCat]) {
+      byCategory[normCat] = { total: 0, published: 0, awaitingImage: 0 };
     }
-    byCategory[cat].total++;
-    if (p.published) byCategory[cat].published++;
-    else byCategory[cat].awaitingImage++;
+    byCategory[normCat].total++;
+    if (p.published) {
+      byCategory[normCat].published++;
+      if (internalSet.has(cat)) {
+        connectedToBuilderCount++;
+      }
+    } else {
+      byCategory[normCat].awaitingImage++;
+    }
   }
-  const completedCategories = CATALOGUE_CORE_CATEGORIES.filter((c) => byCategory[c].published > 0);
-  const remainingCategories = CATALOGUE_CORE_CATEGORIES.filter((c) => byCategory[c].published === 0);
+  const completedCategories = CATALOGUE_CORE_CATEGORIES.filter((c) => byCategory[c]?.published > 0);
+  const remainingCategories = CATALOGUE_CORE_CATEGORIES.filter((c) => (byCategory[c]?.published || 0) === 0);
+  const internalCategories = CATALOGUE_CORE_CATEGORIES.filter((c) => !peripheralSet.has(c));
+  const externalPeripheralCategories = CATALOGUE_CORE_CATEGORIES.filter((c) => peripheralSet.has(c));
   return {
     completedCategories,
     remainingCategories,
+    internalCategories,
+    externalPeripheralCategories,
+    connectedToBuilderCount,
     byCategory
   };
 }

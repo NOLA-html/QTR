@@ -44,10 +44,34 @@ import {
   signOutAdminFromFirestore,
   fetchAllOrdersFromFirestoreAdmin,
   fetchAllRepairsFromFirestoreAdmin,
+  fetchAllCustomersFromFirestoreAdmin,
+  fetchAllReviewsFromFirestoreAdmin,
+  fetchAllUpgradesFromFirestoreAdmin,
+  fetchAllQuotesFromFirestoreAdmin,
+  fetchAllContactMessagesFromFirestoreAdmin,
+  fetchAllCheaperPriceRequestsFromFirestoreAdmin,
+  fetchAllCustomerMotherboardsFromFirestoreAdmin,
+  fetchShippingConfigFromFirestore,
+  fetchAssemblyPackagesFromFirestore,
   updateOrderInFirestoreAdmin,
-  updateRepairInFirestoreAdmin
+  updateRepairInFirestoreAdmin,
+  updateCustomerInFirestoreAdmin,
+  deleteCustomerInFirestoreAdmin,
+  updateReviewInFirestoreAdmin,
+  deleteReviewFromFirestoreAdmin,
+  updateContactMessageInFirestoreAdmin,
+  updateUpgradeInFirestoreAdmin,
+  updateCheaperPriceRequestStatusInFirestoreAdmin,
+  updateCustomerMotherboardInFirestoreAdmin,
+  saveSiteConfigToFirestoreAdmin,
+  loadGeminiVaultFromFirestore,
+  backfillPublicRepairStatusesAdmin
 } from '../utils/firestoreSync.ts';
-import { mergeRecordsByReference } from '../utils/trackingLookup.ts';
+import {
+  computeCustomerId,
+  mergeCustomerDirectoryRecords,
+  mergeRecordsByReference
+} from '../utils/trackingLookup.ts';
 import {
   ADMIN_ORDER_CATEGORY_FILTERS,
   ADMIN_REPAIR_CATEGORY_FILTERS,
@@ -111,9 +135,15 @@ export const AdminPage: React.FC = () => {
   const [prebuiltSummary, setPrebuiltSummary] = useState<any | null>(null);
   const [runningPrebuiltMonitor, setRunningPrebuiltMonitor] = useState(false);
 
-  // Gmail real OAuth & persistent audit logs state
+  // Gmail real OAuth, SMTP backup & persistent audit logs state
   const [gmailToken, setGmailToken] = useState<string | null>(() => getGmailAccessToken());
   const [gmailAccount, setGmailAccount] = useState<string | null>(() => getGmailAccountEmail());
+  const [smtpStatus, setSmtpStatus] = useState<{
+    configured: boolean;
+    maskedUser: string | null;
+    from: string | null;
+  }>({ configured: false, maskedUser: null, from: null });
+  const [preferredSendChannel, setPreferredSendChannel] = useState<'auto' | 'gmail_oauth' | 'smtp_backup'>('auto');
   const [gmailConnecting, setGmailConnecting] = useState(false);
   const [gmailInbox, setGmailInbox] = useState<GmailInboxMessage[]>([]);
   const [loadingInbox, setLoadingInbox] = useState(false);
@@ -138,7 +168,22 @@ export const AdminPage: React.FC = () => {
   const [editCustomerTarget, setEditCustomerTarget] = useState<any | null>(null);
   const [editCustomerName, setEditCustomerName] = useState('');
   const [editCustomerPhone, setEditCustomerPhone] = useState('');
+  const [editCustomerAddress, setEditCustomerAddress] = useState('');
+  const [editCustomerSuburb, setEditCustomerSuburb] = useState('');
+  const [editCustomerState, setEditCustomerState] = useState('VIC');
+  const [editCustomerPostcode, setEditCustomerPostcode] = useState('');
+  const [editCustomerNotes, setEditCustomerNotes] = useState('');
   const [savingCustomer, setSavingCustomer] = useState(false);
+  const [addCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [newCustomerEmail, setNewCustomerEmail] = useState('');
+  const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCustomerPhone, setNewCustomerPhone] = useState('');
+  const [newCustomerAddress, setNewCustomerAddress] = useState('');
+  const [newCustomerSuburb, setNewCustomerSuburb] = useState('');
+  const [newCustomerState, setNewCustomerState] = useState('VIC');
+  const [newCustomerPostcode, setNewCustomerPostcode] = useState('');
+  const [newCustomerNotes, setNewCustomerNotes] = useState('');
+  const [addingCustomer, setAddingCustomer] = useState(false);
   const [deleteCustomerTarget, setDeleteCustomerTarget] = useState<any | null>(null);
   const [deletingCustomer, setDeletingCustomer] = useState(false);
 
@@ -186,13 +231,40 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const [res, custRes, prebuiltsRes, gmailLogsRes, fsOrders, fsRepairs] = await Promise.all([
+      const [
+        res,
+        custRes,
+        prebuiltsRes,
+        gmailLogsRes,
+        integrationsRes,
+        fsOrders,
+        fsRepairs,
+        fsCustomers,
+        fsReviews,
+        fsUpgrades,
+        fsQuotes,
+        fsMessages,
+        fsPriceMatches,
+        fsMotherboards,
+        fsShipping,
+        fsAssemblyPkgs
+      ] = await Promise.all([
         safeFetchJson<any>('/api/admin/data', { headers }),
         safeFetchJson<any>('/api/admin/customers', { headers }),
         safeFetchJson<any>('/api/admin/prebuilts', { headers }),
         safeFetchJson<any>('/api/admin/gmail-logs', { headers }),
+        safeFetchJson<any>('/api/admin/integrations', { headers }),
         fetchAllOrdersFromFirestoreAdmin().catch(() => []),
-        fetchAllRepairsFromFirestoreAdmin().catch(() => [])
+        fetchAllRepairsFromFirestoreAdmin().catch(() => []),
+        fetchAllCustomersFromFirestoreAdmin().catch(() => []),
+        fetchAllReviewsFromFirestoreAdmin().catch(() => []),
+        fetchAllUpgradesFromFirestoreAdmin().catch(() => []),
+        fetchAllQuotesFromFirestoreAdmin().catch(() => []),
+        fetchAllContactMessagesFromFirestoreAdmin().catch(() => []),
+        fetchAllCheaperPriceRequestsFromFirestoreAdmin().catch(() => []),
+        fetchAllCustomerMotherboardsFromFirestoreAdmin().catch(() => []),
+        fetchShippingConfigFromFirestore().catch(() => null),
+        fetchAssemblyPackagesFromFirestore().catch(() => [])
       ]);
       if (!res.ok || !res.data?.success) {
         throw new Error(res.error || res.data?.error || 'Administrator authorization failed');
@@ -201,12 +273,30 @@ export const AdminPage: React.FC = () => {
       const apiData = res.data.data || {};
       const mergedOrders = mergeRecordsByReference(fsOrders, apiData.pcOrders || []);
       const mergedRepairs = mergeRecordsByReference(fsRepairs, apiData.repairRequests || []);
+      const mergedReviews = mergeRecordsByReference(fsReviews, apiData.reviews || []);
+      const mergedUpgrades = mergeRecordsByReference(fsUpgrades, apiData.upgradeRequests || []);
+      const mergedQuotes = mergeRecordsByReference(fsQuotes, apiData.customPcQuotes || []);
+      const mergedMessages = mergeRecordsByReference(fsMessages, apiData.contactMessages || []);
+      const mergedPriceMatches = mergeRecordsByReference(fsPriceMatches, apiData.cheaperPriceRequests || []);
+      const mergedMotherboards = mergeRecordsByReference(fsMotherboards, apiData.customerSuppliedMotherboards || []);
+      const mergedShipping = fsShipping || apiData?.shippingConfig;
+      const mergedPackages = fsAssemblyPkgs.length > 0 ? fsAssemblyPkgs : apiData.assemblyPackages;
 
       setAdminData({
         ...apiData,
         pcOrders: mergedOrders,
-        repairRequests: mergedRepairs
+        repairRequests: mergedRepairs,
+        reviews: mergedReviews,
+        upgradeRequests: mergedUpgrades,
+        customPcQuotes: mergedQuotes,
+        contactMessages: mergedMessages,
+        cheaperPriceRequests: mergedPriceMatches,
+        customerSuppliedMotherboards: mergedMotherboards,
+        shippingConfig: mergedShipping,
+        assemblyPackages: mergedPackages
       });
+
+      backfillPublicRepairStatusesAdmin(mergedRepairs).catch(() => {});
 
       const activeOrders = mergedOrders.filter(
         (o: any) => o.status !== 'Completed or collected' && o.status !== 'Cancelled'
@@ -247,68 +337,145 @@ export const AdminPage: React.FC = () => {
         readyForDispatch,
         completedOrders,
         totalOrders: mergedOrders.length,
-        totalRepairs: mergedRepairs.length
+        totalRepairs: mergedRepairs.length,
+        totalUpgrades: mergedUpgrades.length,
+        totalCustomPc: mergedQuotes.length,
+        totalReviews: mergedReviews.length,
+        pendingReviewsCount: mergedReviews.filter((r: any) => !r.approved).length,
+        totalMessages: mergedMessages.length,
+        totalPriceMatches: mergedPriceMatches.length,
+        pendingPriceMatchesCount: mergedPriceMatches.filter((c: any) => c.status === 'pending').length
       });
 
-      if (apiData?.shippingConfig) {
+      if (mergedShipping) {
         setShippingForm({
-          normalPrice: apiData.shippingConfig.normalPrice,
-          normalTimeframe: apiData.shippingConfig.normalTimeframe,
-          expressPrice: apiData.shippingConfig.expressPrice,
-          expressTimeframe: apiData.shippingConfig.expressTimeframe
+          normalPrice: Number(mergedShipping.normalPrice ?? 25),
+          normalTimeframe: String(mergedShipping.normalTimeframe || '3–5 business days'),
+          expressPrice: Number(mergedShipping.expressPrice ?? 49),
+          expressTimeframe: String(mergedShipping.expressTimeframe || '1–2 business days')
         });
       }
 
-      const baseCustomers: any[] =
+      const apiCustomers: any[] =
         custRes.ok && custRes.data?.success ? [...(custRes.data.customers || [])] : [];
-      const customerMap = new Map<string, any>(
-        baseCustomers
-          .filter((c) => c?.email)
-          .map((c) => [String(c.email).trim().toLowerCase(), c])
-      );
-      for (const ord of mergedOrders) {
-        const em = String(ord?.email || '').trim().toLowerCase();
-        if (!em) continue;
-        if (!customerMap.has(em)) {
-          customerMap.set(em, {
-            id: `fs-cust-${em}`,
+      const activityCustomers: any[] = [];
+      const activityByEmail = new Map<string, any>();
+
+      const ensureActivityCust = async (
+        rawEmail?: string,
+        rawName?: string,
+        rawPhone?: string,
+        ts?: string,
+        extra?: { address?: string; suburb?: string; state?: string; postcode?: string; uid?: string | null }
+      ) => {
+        const em = String(rawEmail || '').trim().toLowerCase();
+        if (!em || !em.includes('@')) return null;
+        if (!activityByEmail.has(em)) {
+          const cid = await computeCustomerId(em).catch(() => `cust-${em}`);
+          const rec = {
+            customerId: cid,
+            uid: extra?.uid ?? null,
             email: em,
-            name: ord.customerName || 'Customer',
-            phone: ord.phone || '',
-            source: 'Firestore Order',
-            references: [
-              {
-                referenceNumber: ord.referenceNumber,
-                type: 'pc_order',
-                summary: ord.pcName || 'PC Order',
-                status: ord.status || 'Order received'
-              }
-            ]
-          });
+            name: (rawName || '').trim() || em,
+            phone: (rawPhone || '').trim() || '',
+            address: (extra?.address || '').trim() || '',
+            suburb: (extra?.suburb || '').trim() || '',
+            state: (extra?.state || '').trim() || '',
+            postcode: (extra?.postcode || '').trim() || '',
+            totalOrders: 0,
+            totalSpentAUD: 0,
+            totalRepairs: 0,
+            totalUpgrades: 0,
+            totalQuotes: 0,
+            totalMessages: 0,
+            lastActivityAt: ts || '',
+            references: [] as any[]
+          };
+          activityByEmail.set(em, rec);
+          activityCustomers.push(rec);
         }
+        const c = activityByEmail.get(em);
+        if (rawName && rawName.trim() && c.name === em) c.name = rawName.trim();
+        if (rawPhone && rawPhone.trim() && !c.phone) c.phone = rawPhone.trim();
+        if (extra?.address && !c.address) c.address = extra.address;
+        if (extra?.suburb && !c.suburb) c.suburb = extra.suburb;
+        if (extra?.state && !c.state) c.state = extra.state;
+        if (extra?.postcode && !c.postcode) c.postcode = extra.postcode;
+        if (extra?.uid && !c.uid) c.uid = extra.uid;
+        if (ts && (!c.lastActivityAt || ts > c.lastActivityAt)) c.lastActivityAt = ts;
+        return c;
+      };
+
+      for (const ord of mergedOrders) {
+        const c = await ensureActivityCust(ord.email, ord.customerName, ord.phone, ord.updatedAt || ord.createdAt, {
+          uid: ord.customerUid ?? null,
+          address: ord.shippingAddress?.addressLine1 !== 'Workshop Pick-up' ? ord.shippingAddress?.addressLine1 : '',
+          suburb: ord.shippingAddress?.suburb !== 'Local Pick-up' ? ord.shippingAddress?.suburb : '',
+          state: ord.shippingAddress?.state !== 'AU' ? ord.shippingAddress?.state : '',
+          postcode: ord.shippingAddress?.postcode !== '0000' ? ord.shippingAddress?.postcode : ''
+        });
+        if (!c) continue;
+        c.totalOrders += 1;
+        if (ord.status !== 'Cancelled') c.totalSpentAUD += Number(ord.finalTotal || 0);
+        c.references.push({
+          referenceNumber: ord.referenceNumber,
+          type: 'PC Order',
+          summary: `${ord.pcName || 'PC Order'} ($${Number(ord.finalTotal || 0).toFixed(2)})`,
+          status: ord.status || 'Order received'
+        });
       }
       for (const rep of mergedRepairs) {
-        const em = String(rep?.email || '').trim().toLowerCase();
-        if (!em) continue;
-        if (!customerMap.has(em)) {
-          customerMap.set(em, {
-            id: `fs-cust-${em}`,
-            email: em,
-            name: rep.customerName || 'Customer',
-            phone: rep.phone || '',
-            source: 'Firestore Repair',
-            references: [
-              {
-                referenceNumber: rep.referenceNumber,
-                type: 'repair',
-                summary: rep.manufacturerAndModel || rep.repairCategory || 'Repair Request',
-                status: rep.status || 'Received'
-              }
-            ]
-          });
-        }
+        const c = await ensureActivityCust(rep.email, rep.customerName, rep.phone, rep.updatedAt || rep.createdAt, {
+          uid: rep.customerUid ?? null
+        });
+        if (!c) continue;
+        c.totalRepairs += 1;
+        c.references.push({
+          referenceNumber: rep.referenceNumber,
+          type: 'Repair',
+          summary: rep.manufacturerAndModel || rep.repairCategory || 'Repair Request',
+          status: rep.status || 'Received'
+        });
       }
-      setCustomers(Array.from(customerMap.values()));
+      for (const upg of mergedUpgrades) {
+        const c = await ensureActivityCust(upg.email, upg.customerName, upg.phone, upg.updatedAt || upg.createdAt);
+        if (!c) continue;
+        c.totalUpgrades += 1;
+        c.references.push({
+          referenceNumber: upg.referenceNumber,
+          type: 'Upgrade',
+          summary: upg.manufacturerAndModel || upg.deviceType,
+          status: upg.status || 'Received'
+        });
+      }
+      for (const qte of mergedQuotes) {
+        const c = await ensureActivityCust(qte.email, qte.customerName, qte.phone, qte.createdAt);
+        if (!c) continue;
+        c.totalQuotes += 1;
+        c.references.push({
+          referenceNumber: qte.referenceNumber,
+          type: 'Quote',
+          summary: qte.prebuiltName || qte.buildType || 'Custom Quote',
+          status: qte.status || 'Received'
+        });
+      }
+      for (const msg of mergedMessages) {
+        const c = await ensureActivityCust(msg.email, msg.name, msg.phone, msg.createdAt);
+        if (!c) continue;
+        c.totalMessages += 1;
+        c.references.push({
+          referenceNumber: msg.id,
+          type: 'Message',
+          summary: msg.subject || 'Enquiry message',
+          status: msg.replied ? 'Replied' : 'Open'
+        });
+      }
+
+      const unifiedCustomers = mergeCustomerDirectoryRecords(
+        fsCustomers,
+        mergeCustomerDirectoryRecords(apiCustomers, activityCustomers)
+      );
+      setCustomers(unifiedCustomers);
 
       if (prebuiltsRes.ok && prebuiltsRes.data?.success) {
         setAdminPrebuilts(prebuiltsRes.data.products || []);
@@ -319,6 +486,40 @@ export const AdminPage: React.FC = () => {
       if (gmailLogsRes.ok && gmailLogsRes.data?.success) {
         setGmailLogs(gmailLogsRes.data.logs || []);
       }
+      if (integrationsRes.ok && integrationsRes.data?.success) {
+        const smtpInfo = integrationsRes.data.integrations?.smtp;
+        setSmtpStatus({
+          configured: Boolean(smtpInfo?.configured || integrationsRes.data.integrations?.smtpConfigured),
+          maskedUser: smtpInfo?.maskedUser || null,
+          from: smtpInfo?.from || null
+        });
+      }
+      const inMemToken = getGmailAccessToken();
+      const inMemAccount = getGmailAccountEmail();
+      if (inMemToken) {
+        setGmailToken(inMemToken);
+      }
+      if (inMemAccount) {
+        setGmailAccount(inMemAccount);
+      }
+
+      // Cold-start hydration of encrypted Gemini API key vault from Firestore
+      safeFetchJson<any>('/api/admin/gemini-settings', { headers })
+        .then(async (gemRes) => {
+          if (gemRes.ok && gemRes.data?.settings && !gemRes.data.settings.hasAdminStoredKey) {
+            const fsVault = await loadGeminiVaultFromFirestore().catch(() => null);
+            if (fsVault?.ciphertext && fsVault?.iv && fsVault?.tag) {
+              const postHeaders = await getAdminAuthHeaders(true);
+              await safeFetchJson('/api/admin/gemini-settings/hydrate', {
+                method: 'POST',
+                headers: postHeaders,
+                body: JSON.stringify({ firestoreEnvelope: fsVault, settingsMeta: fsVault })
+              }).catch(() => {});
+            }
+          }
+        })
+        .catch(() => {});
+
       setIsAuthenticated(true);
     } catch (err: any) {
       setAuthError(err.message || 'Authentication failed');
@@ -366,6 +567,9 @@ export const AdminPage: React.FC = () => {
         setAuthError(
           `Access denied for ${email || 'that Google account'}. Only ${ADMIN_EMAIL} is authorised for QTR Admin access.`
         );
+      } else {
+        setGmailToken(getGmailAccessToken());
+        setGmailAccount(getGmailAccountEmail() || email);
       }
     } catch (err: any) {
       setAuthError(err.message || 'Google Sign-In failed or was cancelled.');
@@ -395,13 +599,13 @@ export const AdminPage: React.FC = () => {
         headers,
         body: JSON.stringify(shippingForm)
       });
-      if (ok && data?.success) {
-        setShippingSaveSuccess(true);
-        setTimeout(() => setShippingSaveSuccess(false), 3000);
-        fetchAdminData();
-      } else {
-        setActionError(error || data?.error || 'Failed to update shipping config');
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to update shipping config');
       }
+      await saveSiteConfigToFirestoreAdmin('shipping', shippingForm);
+      setShippingSaveSuccess(true);
+      setTimeout(() => setShippingSaveSuccess(false), 3000);
+      await fetchAdminData();
     } catch (err: any) {
       console.error('Failed to update shipping config:', err);
       setActionError(err.message || 'Failed to update shipping config');
@@ -411,23 +615,43 @@ export const AdminPage: React.FC = () => {
   };
 
   // Toggle review approval
-  const toggleReviewApproval = async (id: string, currentApproved: boolean) => {
+  const toggleReviewApproval = async (rev: any, currentApproved: boolean) => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/reviews/${id}/approve`, {
+      const { ok, data, error, status } = await safeFetchJson<any>(`/api/admin/reviews/${rev.id}/approve`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ approved: !currentApproved })
       });
-      if (ok && data?.success) {
-        fetchAdminData();
-      } else {
-        setActionError(error || data?.error || 'Failed to update review');
+      if (!ok && status !== 404) {
+        throw new Error(error || data?.error || 'Failed to update review');
       }
+      await updateReviewInFirestoreAdmin(rev, !currentApproved);
+      await fetchAdminData();
     } catch (err: any) {
       console.error(err);
       setActionError(err.message || 'Failed to update review');
+    }
+  };
+
+  const handleToggleMessageReplied = async (msg: any) => {
+    setActionError(null);
+    const nextReplied = !msg.replied;
+    try {
+      const headers = await getAdminAuthHeaders(true);
+      const { ok, data, error, status } = await safeFetchJson<any>(`/api/admin/messages/${msg.id}/replied`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ replied: nextReplied })
+      });
+      if (!ok && status !== 404) {
+        throw new Error(error || data?.error || 'Failed to update message status');
+      }
+      await updateContactMessageInFirestoreAdmin(msg, nextReplied);
+      await fetchAdminData();
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to update message status');
     }
   };
 
@@ -435,20 +659,20 @@ export const AdminPage: React.FC = () => {
   const [refreshingCentreCom, setRefreshingCentreCom] = useState(false);
   const [centreComRefreshMessage, setCentreComRefreshMessage] = useState<string | null>(null);
 
-  const handlePriceMatchAction = async (id: string, action: 'pending' | 'approved' | 'rejected' | 'more_info') => {
+  const handlePriceMatchAction = async (reqItem: any, action: 'pending' | 'approved' | 'rejected' | 'more_info') => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/cheaper-price-requests/${id}/action`, {
+      const { ok, data, error, status } = await safeFetchJson<any>(`/api/admin/cheaper-price-requests/${reqItem.id}/action`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ status: action })
       });
-      if (ok && data?.success) {
-        fetchAdminData();
-      } else {
-        setActionError(error || data?.error || 'Failed to update price request');
+      if (!ok && status !== 404) {
+        throw new Error(error || data?.error || 'Failed to update price request');
       }
+      await updateCheaperPriceRequestStatusInFirestoreAdmin(reqItem, action);
+      await fetchAdminData();
     } catch (err: any) {
       console.error('Failed to update price request', err);
       setActionError(err.message || 'Failed to update price request');
@@ -484,7 +708,7 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders(true);
-      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/customer-motherboards/${id}/action`, {
+      const { ok, data, error, status: httpStatus } = await safeFetchJson<any>(`/api/admin/customer-motherboards/${id}/action`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -492,17 +716,21 @@ export const AdminPage: React.FC = () => {
           adminNotes: notes
         })
       });
-      if (ok && data?.success) {
-        setSelectedMotherboardRecord(null);
-        setActionSuccess('Customer motherboard bench log saved.');
-        setTimeout(() => setActionSuccess(null), 4000);
-        fetchAdminData();
-      } else {
-        setActionError(error || data?.error || 'Failed to update customer motherboard record');
+      if (!ok && httpStatus !== 404) {
+        throw new Error(error || data?.error || 'Failed to update customer motherboard record');
       }
+      const targetRecord =
+        selectedMotherboardRecord ||
+        (adminData?.customerSuppliedMotherboards || []).find((m: any) => m.id === id) ||
+        { id };
+      await updateCustomerMotherboardInFirestoreAdmin(targetRecord, status, notes);
+      setSelectedMotherboardRecord(null);
+      setActionSuccess('Customer motherboard bench log saved.');
+      setTimeout(() => setActionSuccess(null), 4000);
+      await fetchAdminData();
     } catch (err: any) {
       console.error('Error updating motherboard record:', err);
-      setActionError('Network error while updating motherboard record');
+      setActionError(err?.message || 'Error while updating motherboard record');
     } finally {
       setUpdatingMoboStatus(false);
     }
@@ -515,16 +743,16 @@ export const AdminPage: React.FC = () => {
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const { ok, data, error } = await safeFetchJson<any>(`/api/admin/reviews/${reviewToDelete.id}`, {
+      const { ok, data, error, status } = await safeFetchJson<any>(`/api/admin/reviews/${reviewToDelete.id}`, {
         method: 'DELETE',
         headers
       });
-      if (ok && data?.success) {
-        setReviewToDelete(null);
-        fetchAdminData();
-      } else {
-        setActionError(error || data?.error || 'Failed to delete review');
+      if (!ok && status !== 404) {
+        throw new Error(error || data?.error || 'Failed to delete review');
       }
+      await deleteReviewFromFirestoreAdmin(reviewToDelete.id);
+      setReviewToDelete(null);
+      await fetchAdminData();
     } catch (err: any) {
       console.error(err);
       setActionError(err.message || 'Failed to delete review');
@@ -540,20 +768,34 @@ export const AdminPage: React.FC = () => {
     setSavingCustomer(true);
     setActionError(null);
     try {
+      const payload = {
+        name: editCustomerName.trim(),
+        phone: editCustomerPhone.trim(),
+        address: editCustomerAddress.trim(),
+        suburb: editCustomerSuburb.trim(),
+        state: editCustomerState.trim() || 'VIC',
+        postcode: editCustomerPostcode.trim(),
+        notes: editCustomerNotes.trim()
+      };
       const headers = await getAdminAuthHeaders(true);
       const { ok, data, error } = await safeFetchJson<any>(
         `/api/admin/customers/${encodeURIComponent(editCustomerTarget.email)}`,
         {
           method: 'PUT',
           headers,
-          body: JSON.stringify({ name: editCustomerName.trim(), phone: editCustomerPhone.trim() })
+          body: JSON.stringify(payload)
         }
       );
       if (!ok || !data?.success) {
         throw new Error(error || data?.error || 'Failed to update customer');
       }
+      await updateCustomerInFirestoreAdmin({
+        email: editCustomerTarget.email,
+        uid: editCustomerTarget.uid ?? null,
+        ...payload
+      });
       setEditCustomerTarget(null);
-      setActionSuccess(`Updated customer contact details for ${editCustomerTarget.email}.`);
+      setActionSuccess(`Saved permanent customer record for ${editCustomerTarget.email}.`);
       setTimeout(() => setActionSuccess(null), 4000);
       await fetchAdminData();
     } catch (err: any) {
@@ -563,25 +805,80 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const handleCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const emailClean = newCustomerEmail.trim().toLowerCase();
+    if (!emailClean || !emailClean.includes('@') || !newCustomerName.trim()) {
+      setActionError('Valid customer email and full name are required.');
+      return;
+    }
+    setAddingCustomer(true);
+    setActionError(null);
+    try {
+      const payload = {
+        email: emailClean,
+        name: newCustomerName.trim(),
+        phone: newCustomerPhone.trim(),
+        address: newCustomerAddress.trim(),
+        suburb: newCustomerSuburb.trim(),
+        state: newCustomerState.trim() || 'VIC',
+        postcode: newCustomerPostcode.trim(),
+        notes: newCustomerNotes.trim()
+      };
+      const headers = await getAdminAuthHeaders(true);
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/customers', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to create customer record');
+      }
+      await updateCustomerInFirestoreAdmin(payload);
+      setAddCustomerOpen(false);
+      setNewCustomerEmail('');
+      setNewCustomerName('');
+      setNewCustomerPhone('');
+      setNewCustomerAddress('');
+      setNewCustomerSuburb('');
+      setNewCustomerState('VIC');
+      setNewCustomerPostcode('');
+      setNewCustomerNotes('');
+      setActionSuccess(`Created persistent customer record for ${emailClean}.`);
+      setTimeout(() => setActionSuccess(null), 4000);
+      await fetchAdminData();
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to create customer record');
+    } finally {
+      setAddingCustomer(false);
+    }
+  };
+
   const handleConfirmDeleteCustomer = async () => {
     if (!deleteCustomerTarget) return;
     setDeletingCustomer(true);
     setActionError(null);
     try {
       const headers = await getAdminAuthHeaders();
-      const { ok, data, error } = await safeFetchJson<any>(
-        `/api/admin/customers/${encodeURIComponent(deleteCustomerTarget.email)}/records`,
-        {
-          method: 'DELETE',
-          headers
-        }
-      );
+      const [{ ok, data, error }, fsRemoved] = await Promise.all([
+        safeFetchJson<any>(
+          `/api/admin/customers/${encodeURIComponent(deleteCustomerTarget.email)}/records`,
+          {
+            method: 'DELETE',
+            headers
+          }
+        ),
+        deleteCustomerInFirestoreAdmin(deleteCustomerTarget.email)
+      ]);
       if (!ok || !data?.success) {
         throw new Error(error || data?.error || 'Failed to remove customer records');
       }
+      const removedEmail = deleteCustomerTarget.email;
       setDeleteCustomerTarget(null);
       setSelectedCustomerDetail(null);
-      setActionSuccess(`Removed ${data.removedCount} record(s) for ${deleteCustomerTarget.email}.`);
+      setActionSuccess(
+        `Removed ${(data.removedCount || 0) + fsRemoved} record(s) across database and cloud storage for ${removedEmail}.`
+      );
       setTimeout(() => setActionSuccess(null), 4000);
       await fetchAdminData();
     } catch (err: any) {
@@ -615,11 +912,11 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const handleConnectGmail = async () => {
+  const handleConnectGmail = async (forceConsent = false) => {
     setGmailConnecting(true);
     setGmailFeedback(null);
     try {
-      const res = await gmailSignIn();
+      const res = await gmailSignIn(forceConsent);
       if (!res) {
         setGmailFeedback({ type: 'err', message: 'Gmail authorization popup was closed before completing.' });
         return;
@@ -681,6 +978,46 @@ export const AdminPage: React.FC = () => {
     setSendingGmail(true);
     setGmailFeedback(null);
     const activeToken = gmailToken || getGmailAccessToken();
+    const useSmtpBackupDirectly =
+      preferredSendChannel === 'smtp_backup' || (!activeToken && smtpStatus.configured);
+
+    if (useSmtpBackupDirectly) {
+      try {
+        const headers = await getAdminAuthHeaders(true);
+        const res = await safeFetchJson<any>('/api/admin/gmail-smtp/send', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            to: gmailCompose.to,
+            recipientName: gmailCompose.recipientName || undefined,
+            relatedReference: gmailCompose.relatedReference || undefined,
+            subject: gmailCompose.subject,
+            bodyText: gmailCompose.body,
+            action: gmailCompose.action
+          })
+        });
+        await fetchAdminData();
+        setSendingGmail(false);
+        setShowGmailConfirmModal(false);
+        if (res.ok && res.data?.success) {
+          setGmailFeedback({
+            type: 'ok',
+            message: `Email sent via Gmail SMTP Backup to ${gmailCompose.to} (Message ID: ${res.data.messageId}).`
+          });
+        } else {
+          setGmailFeedback({
+            type: 'err',
+            message: res.error || res.data?.error || 'Gmail SMTP Backup send failed.'
+          });
+        }
+      } catch (err: any) {
+        setSendingGmail(false);
+        setShowGmailConfirmModal(false);
+        setGmailFeedback({ type: 'err', message: err?.message || 'Gmail SMTP Backup send failed.' });
+      }
+      return;
+    }
+
     const result = await sendGmailMessage({
       accessToken: activeToken || '',
       to: gmailCompose.to,
@@ -690,6 +1027,34 @@ export const AdminPage: React.FC = () => {
       replyTo: ADMIN_EMAIL
     });
 
+    if (!result.success && smtpStatus.configured && preferredSendChannel === 'auto') {
+      try {
+        const headers = await getAdminAuthHeaders(true);
+        const smtpRes = await safeFetchJson<any>('/api/admin/gmail-smtp/send', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            to: gmailCompose.to,
+            recipientName: gmailCompose.recipientName || undefined,
+            relatedReference: gmailCompose.relatedReference || undefined,
+            subject: gmailCompose.subject,
+            bodyText: gmailCompose.body,
+            action: gmailCompose.action
+          })
+        });
+        await fetchAdminData();
+        setSendingGmail(false);
+        setShowGmailConfirmModal(false);
+        if (smtpRes.ok && smtpRes.data?.success) {
+          setGmailFeedback({
+            type: 'ok',
+            message: `OAuth token unavailable — email delivered automatically via Gmail SMTP Backup to ${gmailCompose.to} (${smtpRes.data.messageId}).`
+          });
+          return;
+        }
+      } catch {}
+    }
+
     try {
       const headers = await getAdminAuthHeaders(true);
       await fetch('/api/admin/gmail-logs', {
@@ -697,6 +1062,7 @@ export const AdminPage: React.FC = () => {
         headers,
         body: JSON.stringify({
           action: gmailCompose.action,
+          deliveryMethod: 'gmail_oauth',
           recipientEmail: gmailCompose.to,
           recipientName: gmailCompose.recipientName || undefined,
           relatedReference: gmailCompose.relatedReference || undefined,
@@ -715,7 +1081,7 @@ export const AdminPage: React.FC = () => {
     if (result.success) {
       setGmailFeedback({
         type: 'ok',
-        message: `Email sent via Gmail to ${gmailCompose.to} (Message ID: ${result.messageId}).`
+        message: `Email sent via Gmail OAuth to ${gmailCompose.to} (Message ID: ${result.messageId}).`
       });
     } else {
       setGmailFeedback({
@@ -743,7 +1109,7 @@ export const AdminPage: React.FC = () => {
       }
 
       const headers = await getAdminAuthHeaders(true);
-      const { ok, data, error } = await safeFetchJson<any>(endpoint, {
+      const { ok, data, error, status } = await safeFetchJson<any>(endpoint, {
         method,
         headers,
         body: JSON.stringify({
@@ -765,10 +1131,23 @@ export const AdminPage: React.FC = () => {
             status: newStatus,
             technicianNotes: newNotes
           });
+        } else if (selectedRequest) {
+          await updateUpgradeInFirestoreAdmin(selectedRequest, {
+            ...(data.upgrade || {}),
+            status: newStatus,
+            technicianNotes: newNotes
+          });
         }
         setSelectedRequest(null);
         setSelectedOrder(null);
-        fetchAdminData();
+        await fetchAdminData();
+      } else if (status === 404 && selectedRequest && !selectedRequest.repairCategory) {
+        await updateUpgradeInFirestoreAdmin(selectedRequest, {
+          status: newStatus,
+          technicianNotes: newNotes
+        });
+        setSelectedRequest(null);
+        await fetchAdminData();
       } else {
         setActionError(error || data?.error || 'Failed to update status');
       }
@@ -1734,16 +2113,25 @@ export const AdminPage: React.FC = () => {
                 <span>Real Customer Profiles &amp; Activity</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Unified genuine customer records derived from orders, repairs, upgrades, quotes, and enquiries. Zero demo data.
+                Unified genuine customer records synced with Firestore across accounts, orders, repairs, upgrades, quotes, and enquiries. Zero demo data.
               </p>
             </div>
-            <input
-              type="text"
-              value={customerSearch}
-              onChange={(e) => setCustomerSearch(e.target.value)}
-              placeholder="Search customer name, email, phone..."
-              className="w-full sm:w-72 rounded-xl border border-slate-200 px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                placeholder="Search name, email, phone, address..."
+                className="w-full sm:w-64 rounded-xl border border-slate-200 px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <button
+                type="button"
+                onClick={() => setAddCustomerOpen(true)}
+                className="rounded-xl bg-slate-900 hover:bg-black text-amber-400 font-bold text-xs px-3.5 py-2 whitespace-nowrap"
+              >
+                + Add Customer
+              </button>
+            </div>
           </div>
 
           {(() => {
@@ -1751,16 +2139,19 @@ export const AdminPage: React.FC = () => {
             const list = customers.filter(
               (c) =>
                 !q ||
-                c.name.toLowerCase().includes(q) ||
-                c.email.toLowerCase().includes(q) ||
-                (c.phone || '').toLowerCase().includes(q)
+                (c.name || '').toLowerCase().includes(q) ||
+                (c.email || '').toLowerCase().includes(q) ||
+                (c.phone || '').toLowerCase().includes(q) ||
+                (c.address || '').toLowerCase().includes(q) ||
+                (c.suburb || '').toLowerCase().includes(q) ||
+                (c.customerId || '').toLowerCase().includes(q)
             );
             if (list.length === 0) {
               return (
                 <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-2">
                   <Users className="w-10 h-10 text-slate-300 mx-auto" />
                   <div className="font-bold text-slate-700">No Matching Customer Records</div>
-                  <p className="text-xs text-slate-400">Genuine customer profiles appear automatically when submitted through the website.</p>
+                  <p className="text-xs text-slate-400">Genuine customer profiles appear automatically when submitted through the website or added manually.</p>
                 </div>
               );
             }
@@ -1770,7 +2161,7 @@ export const AdminPage: React.FC = () => {
                   <thead className="bg-slate-50 text-slate-700 uppercase font-bold text-[10px] border-b border-slate-200">
                     <tr>
                       <th className="p-3.5">Customer</th>
-                      <th className="p-3.5">Contact</th>
+                      <th className="p-3.5">Contact &amp; Address</th>
                       <th className="p-3.5">Orders / Spent</th>
                       <th className="p-3.5">Workshop Tickets</th>
                       <th className="p-3.5">Last Activity</th>
@@ -1780,10 +2171,20 @@ export const AdminPage: React.FC = () => {
                   <tbody className="divide-y divide-slate-100">
                     {list.map((cust) => (
                       <tr key={cust.email} className="hover:bg-slate-50/80">
-                        <td className="p-3.5 font-bold text-slate-900">{cust.name}</td>
+                        <td className="p-3.5">
+                          <div className="font-bold text-slate-900">{cust.name}</div>
+                          {cust.customerId && (
+                            <div className="font-mono text-[10px] text-slate-400">{cust.customerId}</div>
+                          )}
+                        </td>
                         <td className="p-3.5">
                           <div className="font-mono text-[11px] text-slate-800">{cust.email}</div>
-                          <div className="text-[10px] text-slate-400">{cust.phone || 'No phone logged'}</div>
+                          <div className="text-[10px] text-slate-500">{cust.phone || 'No phone logged'}</div>
+                          {(cust.address || cust.suburb) && (
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              {[cust.address, cust.suburb, cust.state, cust.postcode].filter(Boolean).join(', ')}
+                            </div>
+                          )}
                         </td>
                         <td className="p-3.5">
                           <span className="font-bold text-slate-900">{cust.totalOrders}</span> order(s)
@@ -1813,9 +2214,14 @@ export const AdminPage: React.FC = () => {
                               setEditCustomerTarget(cust);
                               setEditCustomerName(cust.name || '');
                               setEditCustomerPhone(cust.phone || '');
+                              setEditCustomerAddress(cust.address || '');
+                              setEditCustomerSuburb(cust.suburb || '');
+                              setEditCustomerState(cust.state || 'VIC');
+                              setEditCustomerPostcode(cust.postcode || '');
+                              setEditCustomerNotes(cust.notes || '');
                             }}
                             className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
-                            title="Edit customer contact details"
+                            title="Edit customer details"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -2004,21 +2410,21 @@ export const AdminPage: React.FC = () => {
                         {req.status === 'pending' && (
                           <>
                             <button
-                              onClick={() => handlePriceMatchAction(req.id, 'approved')}
+                              onClick={() => handlePriceMatchAction(req, 'approved')}
                               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg shadow-xs"
                               title="Approve price match and deduct delta from quote"
                             >
                               Approve
                             </button>
                             <button
-                              onClick={() => handlePriceMatchAction(req.id, 'rejected')}
+                              onClick={() => handlePriceMatchAction(req, 'rejected')}
                               className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] px-2 py-1 rounded-lg border border-rose-200"
                               title="Reject price match"
                             >
                               Reject
                             </button>
                             <button
-                              onClick={() => handlePriceMatchAction(req.id, 'more_info')}
+                              onClick={() => handlePriceMatchAction(req, 'more_info')}
                               className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] px-2 py-1 rounded-lg"
                               title="Request proof or invoice"
                             >
@@ -2028,7 +2434,7 @@ export const AdminPage: React.FC = () => {
                         )}
                         {req.status !== 'pending' && (
                           <button
-                            onClick={() => handlePriceMatchAction(req.id, 'pending')}
+                            onClick={() => handlePriceMatchAction(req, 'pending')}
                             className="text-[10px] text-slate-400 hover:text-slate-700 underline"
                           >
                             Re-open
@@ -2373,7 +2779,7 @@ export const AdminPage: React.FC = () => {
                   <span className="text-[11px] text-slate-400">{rev.serviceType || 'Service'}</span>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => toggleReviewApproval(rev.id, rev.approved)}
+                      onClick={() => toggleReviewApproval(rev, rev.approved)}
                       className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                         rev.approved
                           ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -2661,10 +3067,41 @@ export const AdminPage: React.FC = () => {
                   <span>{msg.name} ({msg.email})</span>
                   <span className="text-slate-400 font-normal">{new Date(msg.createdAt).toLocaleDateString()}</span>
                 </div>
-                <div className="font-semibold text-amber-700">{msg.subject}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold text-amber-700">{msg.subject}</div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      msg.replied ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {msg.replied ? 'Replied' : 'Open'}
+                  </span>
+                </div>
                 <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
                   {msg.message}
                 </p>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMessageReplied(msg)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700"
+                  >
+                    {msg.replied ? 'Mark Open' : 'Mark Replied'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openEmailComposerForCustomer({
+                        to: msg.email,
+                        recipientName: msg.name,
+                        subject: `Re: ${msg.subject || 'Your QTR Enquiry'}`
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 font-semibold"
+                  >
+                    Reply via Gmail
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -2711,21 +3148,40 @@ export const AdminPage: React.FC = () => {
               {gmailToken ? (
                 <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Connected: {gmailAccount || ADMIN_EMAIL}</span>
+                  <span>Gmail OAuth: {gmailAccount || ADMIN_EMAIL}</span>
                 </span>
               ) : (
                 <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold">
-                  Gmail OAuth not authorized yet
+                  Gmail OAuth not in memory (click Connect or use SMTP Backup)
+                </span>
+              )}
+              {smtpStatus.configured ? (
+                <span className="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>SMTP Backup Ready{smtpStatus.maskedUser ? ` (${smtpStatus.maskedUser})` : ''}</span>
+                </span>
+              ) : (
+                <span className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                  SMTP Backup: set SMTP_HOST / SMTP_USER / SMTP_PASS in Vercel
                 </span>
               )}
               <button
                 type="button"
                 disabled={gmailConnecting}
-                onClick={handleConnectGmail}
+                onClick={() => handleConnectGmail(false)}
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-amber-400 font-bold text-xs flex items-center gap-1.5"
               >
                 <Mail className="w-3.5 h-3.5" />
-                <span>{gmailConnecting ? 'Authorizing...' : gmailToken ? 'Reconnect Gmail OAuth' : 'Connect Gmail OAuth'}</span>
+                <span>{gmailConnecting ? 'Authorizing...' : gmailToken ? 'Refresh Gmail OAuth' : 'Connect Gmail OAuth'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={gmailConnecting}
+                onClick={() => handleConnectGmail(true)}
+                className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs"
+                title="Re-open Google permission prompt if inbox or send scopes are missing"
+              >
+                Re-Consent Scopes
               </button>
             </div>
           </div>
@@ -3172,27 +3628,43 @@ export const AdminPage: React.FC = () => {
           <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-xs max-h-[85vh] flex flex-col">
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
-                <div className="text-[10px] font-black uppercase text-amber-600">Customer Activity History</div>
+                <div className="text-[10px] font-black uppercase text-amber-600">
+                  Customer Activity History {selectedCustomerDetail.customerId ? `· ${selectedCustomerDetail.customerId}` : ''}
+                </div>
                 <h3 className="text-base font-black text-slate-900">{selectedCustomerDetail.name}</h3>
                 <div className="text-slate-500 font-mono">{selectedCustomerDetail.email} · {selectedCustomerDetail.phone || 'No phone'}</div>
+                {(selectedCustomerDetail.address || selectedCustomerDetail.suburb) && (
+                  <div className="text-slate-500 mt-0.5">
+                    {[selectedCustomerDetail.address, selectedCustomerDetail.suburb, selectedCustomerDetail.state, selectedCustomerDetail.postcode].filter(Boolean).join(', ')}
+                  </div>
+                )}
+                {selectedCustomerDetail.notes && (
+                  <div className="text-slate-600 italic mt-1">Notes: {selectedCustomerDetail.notes}</div>
+                )}
               </div>
               <button onClick={() => setSelectedCustomerDetail(null)} className="text-slate-400 hover:text-slate-700">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-              {(selectedCustomerDetail.references || []).map((ref: any, idx: number) => (
-                <div key={idx} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-mono font-bold text-slate-900">{ref.referenceNumber}</div>
-                    <div className="text-slate-600">{ref.summary}</div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-bold text-[10px] uppercase">{ref.type}</span>
-                    <div className="text-[10px] text-slate-500 mt-1">{ref.status}</div>
-                  </div>
+              {(selectedCustomerDetail.references || []).length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed border-slate-200 text-center text-slate-400">
+                  No orders, repairs, or enquiries linked yet.
                 </div>
-              ))}
+              ) : (
+                (selectedCustomerDetail.references || []).map((ref: any, idx: number) => (
+                  <div key={idx} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-mono font-bold text-slate-900">{ref.referenceNumber}</div>
+                      <div className="text-slate-600">{ref.summary}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-bold text-[10px] uppercase">{ref.type}</span>
+                      <div className="text-[10px] text-slate-500 mt-1">{ref.status}</div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
             <div className="flex justify-end pt-2 border-t border-slate-100">
               <button onClick={() => setSelectedCustomerDetail(null)} className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold">
@@ -3203,13 +3675,121 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
 
+      {/* Add New Customer Modal */}
+      {addCustomerOpen && (
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <div className="text-[10px] font-black uppercase text-amber-600">New Customer Profile</div>
+                <h3 className="text-base font-black text-slate-900">Add Customer Record</h3>
+              </div>
+              <button onClick={() => setAddCustomerOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateCustomer} className="space-y-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={newCustomerName}
+                  onChange={(e) => setNewCustomerName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={newCustomerEmail}
+                  onChange={(e) => setNewCustomerEmail(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Phone</label>
+                <input
+                  type="text"
+                  value={newCustomerPhone}
+                  onChange={(e) => setNewCustomerPhone(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Street Address</label>
+                <input
+                  type="text"
+                  value={newCustomerAddress}
+                  onChange={(e) => setNewCustomerAddress(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Suburb</label>
+                  <input
+                    type="text"
+                    value={newCustomerSuburb}
+                    onChange={(e) => setNewCustomerSuburb(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">State</label>
+                  <input
+                    type="text"
+                    value={newCustomerState}
+                    onChange={(e) => setNewCustomerState(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Postcode</label>
+                  <input
+                    type="text"
+                    value={newCustomerPostcode}
+                    onChange={(e) => setNewCustomerPostcode(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Admin Notes</label>
+                <textarea
+                  rows={2}
+                  value={newCustomerNotes}
+                  onChange={(e) => setNewCustomerNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setAddCustomerOpen(false)} className="px-4 py-2 font-bold text-slate-600">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingCustomer}
+                  className="px-5 py-2.5 rounded-xl bg-slate-900 text-amber-400 font-black flex items-center gap-1.5"
+                >
+                  {addingCustomer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Create Customer</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Edit Customer Contact Modal */}
       {editCustomerTarget && (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
-                <div className="text-[10px] font-black uppercase text-amber-600">Edit Customer Contact</div>
+                <div className="text-[10px] font-black uppercase text-amber-600">Edit Customer Record</div>
                 <h3 className="text-base font-black text-slate-900">{editCustomerTarget.email}</h3>
               </div>
               <button onClick={() => setEditCustomerTarget(null)} className="text-slate-400 hover:text-slate-700">
@@ -3236,6 +3816,53 @@ export const AdminPage: React.FC = () => {
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                 />
               </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Street Address</label>
+                <input
+                  type="text"
+                  value={editCustomerAddress}
+                  onChange={(e) => setEditCustomerAddress(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Suburb</label>
+                  <input
+                    type="text"
+                    value={editCustomerSuburb}
+                    onChange={(e) => setEditCustomerSuburb(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">State</label>
+                  <input
+                    type="text"
+                    value={editCustomerState}
+                    onChange={(e) => setEditCustomerState(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Postcode</label>
+                  <input
+                    type="text"
+                    value={editCustomerPostcode}
+                    onChange={(e) => setEditCustomerPostcode(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Admin Notes</label>
+                <textarea
+                  rows={2}
+                  value={editCustomerNotes}
+                  onChange={(e) => setEditCustomerNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button type="button" onClick={() => setEditCustomerTarget(null)} className="px-4 py-2 font-bold text-slate-600">
                   Cancel
@@ -3246,7 +3873,7 @@ export const AdminPage: React.FC = () => {
                   className="px-5 py-2.5 rounded-xl bg-slate-900 text-amber-400 font-black flex items-center gap-1.5"
                 >
                   {savingCustomer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Save Contact</span>
+                  <span>Save Customer</span>
                 </button>
               </div>
             </form>
@@ -3378,9 +4005,29 @@ export const AdminPage: React.FC = () => {
               </div>
             </div>
 
-            {!gmailToken && (
+            <div className="space-y-2">
+              <label className="block font-bold text-slate-700">Delivery Channel</label>
+              <select
+                value={preferredSendChannel}
+                onChange={(e) => setPreferredSendChannel(e.target.value as 'auto' | 'gmail_oauth' | 'smtp_backup')}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
+              >
+                <option value="auto">
+                  Auto ({gmailToken ? 'Gmail OAuth first, SMTP Backup fallback' : smtpStatus.configured ? 'Gmail SMTP Backup (Ready)' : 'Gmail OAuth'})
+                </option>
+                <option value="gmail_oauth">Gmail OAuth Only</option>
+                <option value="smtp_backup">Gmail SMTP Backup Only</option>
+              </select>
+            </div>
+
+            {!gmailToken && !smtpStatus.configured && (
               <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
-                No active Gmail OAuth token detected. Sending will log an authentic failure unless you connect Gmail OAuth first.
+                Neither an in-memory Gmail OAuth token nor Vercel SMTP Backup is active. Connect Gmail OAuth or set SMTP_HOST / SMTP_USER / SMTP_PASS in Vercel.
+              </div>
+            )}
+            {!gmailToken && smtpStatus.configured && (
+              <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 font-semibold">
+                Gmail OAuth token is not in memory — sending will use your configured Gmail SMTP Backup automatically.
               </div>
             )}
 

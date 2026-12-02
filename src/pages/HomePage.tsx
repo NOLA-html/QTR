@@ -15,6 +15,7 @@ import { THREE_CUSTOM_PCS, formatAud } from '../utils/pricing.ts';
 import { useCart } from '../context/CartContext.tsx';
 import { LeaveReviewModal } from '../components/LeaveReviewModal.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { fetchApprovedReviewsFromFirestore, mergeRecordsByReference } from '../utils/firestoreSync.ts';
 
 interface HomePageProps {
   onNavigate: (page: string, params?: Record<string, string>) => void;
@@ -76,10 +77,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
   const loadReviews = () => {
-    safeFetchJson('/api/reviews').then((res) => {
-      if (res.ok && res.data?.success && Array.isArray(res.data.reviews)) {
-        setReviews(res.data.reviews.filter((r: any) => r.approved));
-      }
+    Promise.all([
+      safeFetchJson('/api/reviews'),
+      fetchApprovedReviewsFromFirestore()
+    ]).then(([res, fsReviews]) => {
+      const apiReviews =
+        res.ok && res.data?.success && Array.isArray(res.data.reviews)
+          ? res.data.reviews.filter((r: any) => r.approved)
+          : [];
+      const merged = mergeRecordsByReference(
+        fsReviews.filter((r: any) => r.approved),
+        apiReviews
+      ).filter((r: any) => r.approved);
+      setReviews(merged);
     });
   };
 

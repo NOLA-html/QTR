@@ -20,7 +20,13 @@ import {
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
 import { formatAud } from '../utils/pricing.ts';
-import { isFirebaseAdminSignedIn, syncAllProductsToFirestore } from '../utils/firestoreSync.ts';
+import {
+  isFirebaseAdminSignedIn,
+  syncAllProductsToFirestore,
+  saveGeminiVaultToFirestore,
+  loadGeminiVaultFromFirestore,
+  clearGeminiKeyFromFirestoreVault
+} from '../utils/firestoreSync.ts';
 
 interface SupportedModel {
   id: string;
@@ -135,6 +141,8 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [vaultSynced, setVaultSynced] = useState(false);
+
   const loadSettings = async () => {
     setLoadingSettings(true);
     try {
@@ -147,9 +155,41 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
       if (!ok || !data?.success || !data.settings) {
         throw new Error(error || data?.error || 'Unable to load Gemini settings');
       }
-      setSettings(data.settings);
-      setSelectedModel(data.settings.selectedModel);
-      setAutoApply(data.settings.autoApplyVerifiedMatches);
+
+      let activeSettings = data.settings;
+
+      // Auto-hydrate server runtime from encrypted Firestore vault after Vercel cold start / redeploy
+      if (isFirebaseAdminSignedIn()) {
+        const fsVault = await loadGeminiVaultFromFirestore().catch(() => null);
+        if (fsVault?.ciphertext && fsVault?.iv && fsVault?.tag) {
+          setVaultSynced(true);
+          if (!activeSettings.hasAdminStoredKey) {
+            const hydHeaders = await getAdminAuthHeaders(true);
+            const hydRes = await safeFetchJson<{
+              success: boolean;
+              hydrated?: boolean;
+              settings?: GeminiSettingsStatus;
+              error?: string;
+            }>('/api/admin/gemini-settings/hydrate', {
+              method: 'POST',
+              headers: hydHeaders,
+              body: JSON.stringify({ firestoreEnvelope: fsVault, settingsMeta: fsVault })
+            });
+            if (hydRes.ok && hydRes.data?.hydrated && hydRes.data.settings) {
+              activeSettings = hydRes.data.settings;
+              setNotice('Restored encrypted Gemini API key automatically from Firestore vault.');
+            } else if (hydRes.data?.error && !activeSettings.hasEnvironmentKey) {
+              setErrorMsg(hydRes.data.error);
+            }
+          }
+        } else {
+          setVaultSynced(false);
+        }
+      }
+
+      setSettings(activeSettings);
+      setSelectedModel(activeSettings.selectedModel);
+      setAutoApply(activeSettings.autoApplyVerifiedMatches);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to load Gemini AI settings');
     } finally {
@@ -177,6 +217,7 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
         success: boolean;
         message?: string;
         settings?: GeminiSettingsStatus;
+        firestoreEnvelope?: Record<string, any> | null;
         error?: string;
       }>('/api/admin/gemini-settings/key', {
         method: 'POST',
@@ -186,10 +227,21 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
       if (!ok || !data?.success || !data.settings) {
         throw new Error(error || data?.error || 'Failed to save API key');
       }
+
+      const savedToVault = await saveGeminiVaultToFirestore({
+        envelope: data.firestoreEnvelope || null,
+        settings: data.settings
+      });
+      setVaultSynced(savedToVault || Boolean(data.firestoreEnvelope));
+
       setSettings(data.settings);
       setApiKeyInput('');
       setShowKeyInput(false);
-      setNotice(data.message || 'API key encrypted and saved on the server.');
+      setNotice(
+        savedToVault
+          ? 'Google Gemini API key encrypted, saved on the server, and backed up in Firestore vault.'
+          : data.message || 'API key encrypted and saved on the server.'
+      );
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not save Gemini API key');
     } finally {
@@ -219,6 +271,9 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
       });
       if (data?.settings) {
         setSettings(data.settings);
+        if (isFirebaseAdminSignedIn()) {
+          await saveGeminiVaultToFirestore({ settings: data.settings });
+        }
       }
       if (!ok || !data?.success) {
         throw new Error(data?.result?.message || error || data?.error || 'Connection test failed');
@@ -249,10 +304,12 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
       if (!ok || !data?.success || !data.settings) {
         throw new Error(error || data?.error || 'Failed to remove API key');
       }
+      await clearGeminiKeyFromFirestoreVault(data.settings);
+      setVaultSynced(false);
       setSettings(data.settings);
       setApiKeyInput('');
       setConfirmRemove(false);
-      setNotice(data.message || 'Admin-stored Gemini API key removed.');
+      setNotice('Admin-stored Gemini API key removed from server and Firestore vault.');
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not remove API key');
     } finally {
@@ -282,6 +339,7 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
       if (!ok || !data?.success || !data.settings) {
         throw new Error(error || data?.error || 'Failed to save Gemini automation settings');
       }
+      await saveGeminiVaultToFirestore({ settings: data.settings });
       setSettings(data.settings);
       setSelectedModel(data.settings.selectedModel);
       setAutoApply(data.settings.autoApplyVerifiedMatches);
@@ -327,7 +385,7 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
           headers: await getAdminAuthHeaders()
         });
         if (prodRes.ok && Array.isArray(prodRes.data?.products)) {
-          await syncAllProductsToFirestore(prodRes.data.products).catch(() => {});
+          await syncAllProductsToFirestore(prodRes.data.products);
         }
       }
       onCatalogueUpdated?.();
@@ -458,10 +516,19 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
             <div className="text-[11px] text-slate-500">
               Source:{' '}
               {settings?.keySource === 'admin_stored'
-                ? 'Admin Encrypted Storage'
+                ? vaultSynced
+                  ? 'Encrypted Server + Firestore Vault'
+                  : 'Admin Encrypted Storage'
                 : settings?.keySource === 'environment'
-                ? 'Server Environment'
+                ? 'Vercel Env (GEMINI_API_KEY)'
                 : 'Not configured'}
+            </div>
+            <div className="text-[10px] font-semibold text-emerald-700">
+              {vaultSynced
+                ? 'Firestore Vault Backed Up'
+                : settings?.hasEnvironmentKey
+                ? 'Vercel Env Fallback Ready'
+                : 'Set QTR_SECRETS_KEY or GEMINI_API_KEY in Vercel'}
             </div>
           </div>
 

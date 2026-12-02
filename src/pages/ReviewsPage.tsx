@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ChevronRight, MessageSquare, Star } from 'lucide-react';
 import { LeaveReviewModal } from '../components/LeaveReviewModal.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { fetchApprovedReviewsFromFirestore, mergeRecordsByReference } from '../utils/firestoreSync.ts';
 
 export const ReviewsPage: React.FC = () => {
   const [reviews, setReviews] = useState<any[]>([]);
@@ -10,12 +11,19 @@ export const ReviewsPage: React.FC = () => {
 
   const fetchReviews = async () => {
     setLoading(true);
-    const res = await safeFetchJson('/api/reviews');
-    if (res.ok && res.data?.success && Array.isArray(res.data.reviews)) {
-      setReviews(res.data.reviews.filter((r: any) => r.approved));
-    } else {
-      setReviews([]);
-    }
+    const [res, fsReviews] = await Promise.all([
+      safeFetchJson('/api/reviews'),
+      fetchApprovedReviewsFromFirestore()
+    ]);
+    const apiReviews =
+      res.ok && res.data?.success && Array.isArray(res.data.reviews)
+        ? res.data.reviews.filter((r: any) => r.approved)
+        : [];
+    const merged = mergeRecordsByReference(
+      fsReviews.filter((r: any) => r.approved),
+      apiReviews
+    ).filter((r: any) => r.approved);
+    setReviews(merged);
     setLoading(false);
   };
 

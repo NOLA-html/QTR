@@ -62,7 +62,55 @@ import {
   validateImportRows,
   computeCatalogueCoverageSummary
 } from './src/utils/catalogueImportLogic.ts';
-import { buildCustomerAccountOverview } from './server/customerAccountHelpers.ts';
+import { buildCustomerAccountOverview, computeCustomerIdServer } from './server/customerAccountHelpers.ts';
+import type { DatabaseSchema } from './server/db.ts';
+
+function upsertCustomerProfileInDb(
+  db: DatabaseSchema,
+  input: {
+    email: string;
+    uid?: string | null;
+    displayName?: string;
+    phone?: string;
+    address?: string;
+    suburb?: string;
+    state?: string;
+    postcode?: string;
+    notes?: string;
+  },
+  options?: { overwrite?: boolean }
+) {
+  const email = String(input.email || '').trim().toLowerCase();
+  if (!email || !email.includes('@')) return null;
+  db.customerProfiles = db.customerProfiles || {};
+  const existing = db.customerProfiles[email];
+  const now = new Date().toISOString();
+  const overwrite = Boolean(options?.overwrite);
+  const pick = (incoming?: string | null, prev?: string | null, max = 200, fallback = '') => {
+    const nextVal = incoming !== undefined && incoming !== null ? String(incoming).trim() : undefined;
+    const prevVal = prev !== undefined && prev !== null ? String(prev).trim() : '';
+    if (overwrite && nextVal !== undefined) return nextVal.slice(0, max);
+    if (nextVal && nextVal.length > 0) return nextVal.slice(0, max);
+    if (prevVal && prevVal.length > 0) return prevVal.slice(0, max);
+    return fallback;
+  };
+  const updated = {
+    customerId: existing?.customerId || computeCustomerIdServer(email),
+    uid: input.uid !== undefined ? input.uid : existing?.uid ?? null,
+    email,
+    displayName: pick(input.displayName, existing?.displayName, 120, email.split('@')[0]),
+    phone: pick(input.phone, existing?.phone, 40, ''),
+    address: pick(input.address, existing?.address, 240, ''),
+    suburb: pick(input.suburb, existing?.suburb, 80, ''),
+    state: pick(input.state, existing?.state, 20, 'VIC'),
+    postcode: pick(input.postcode, existing?.postcode, 12, ''),
+    notes: pick(input.notes, existing?.notes, 2000, ''),
+    createdAt: existing?.createdAt || now,
+    updatedAt: now
+  };
+  db.customerProfiles[email] = updated;
+  return updated;
+}
 import { evaluateBuildCompatibility } from './src/utils/compatibility.ts';
 import {
   researchMotherboardSpecs,
@@ -75,8 +123,15 @@ import {
 import {
   DEFAULT_PRICING_RULE_CONFIG,
   buildPriceHistoryRecord,
+  computeSellingPrice,
   snapshotImmutableOrderTotals
 } from './server/pricingRules.ts';
+import {
+  CENTRE_COM_CATEGORY_SOURCES,
+  getCentreComExpansionProgress,
+  resetCentreComExpansionProgress,
+  runCentreComExpansionCrawl
+} from './server/centreComCatalogCrawler.ts';
 import {
   CALL_MANAGEMENT_STATUSES,
   buildRepairConfirmationEmail,
@@ -86,12 +141,14 @@ import {
 } from './server/repairWorkflow.ts';
 import { getReadableDataPath, getWritableDataPath, isReadOnlyDeployment } from './server/storageDir.ts';
 import { isSmsConfigured, dispatchOptionalSms } from './server/smsService.ts';
-import { dispatchOptionalSmtpEmail } from './server/emailService.ts';
+import { dispatchOptionalSmtpEmail, getSmtpStatusSummary } from './server/emailService.ts';
 import {
   createServerGeminiClient,
+  getEncryptedSecretEnvelopeForFirestore,
   getGeminiAutomationConfig,
   getSafeGeminiSettingsStatus,
   hasActiveGeminiKey,
+  hydrateEncryptedSecretEnvelope,
   removeAdminGeminiApiKey,
   saveAdminGeminiApiKey,
   testGeminiConnection,
@@ -168,6 +225,7 @@ function getIntegrationStatusSummary() {
   const stats = firebaseCentrecomService.getStats();
   const melb = getMelbourneDateParts();
   const smsConfigured = isSmsConfigured();
+  const smtp = getSmtpStatusSummary();
   return {
     melbourneTime: `${melb.dateKey} ${melb.timeLabel} Australia/Melbourne`,
     dailyScheduler: {
@@ -183,6 +241,8 @@ function getIntegrationStatusSummary() {
       twilioConfigured: smsConfigured,
       smsConfigured,
       smsStatusLabel: smsConfigured ? 'Configured' : 'SMS not configured',
+      smtpConfigured: smtp.configured,
+      smtp,
       cronSecretConfigured: Boolean(process.env.CRON_SECRET),
       firebaseProjectId: getExpectedProjectId(),
       ephemeralStorage: isReadOnlyDeployment()
@@ -253,7 +313,11 @@ app.post('/api/reviews', (req: Request, res: Response) => {
       review: {
         id: newReview.id,
         name: newReview.name,
+        date: newReview.date,
         rating: newReview.rating,
+        text: newReview.text,
+        serviceType: newReview.serviceType,
+        approved: false,
         pendingApproval: true
       }
     });
@@ -525,6 +589,12 @@ app.post('/api/repairs', async (req: Request, res: Response) => {
     };
 
     db.repairRequests.unshift(newRepair);
+    upsertCustomerProfileInDb(db, {
+      email: newRepair.email,
+      uid: optionalCustomerUid,
+      displayName: newRepair.customerName,
+      phone: newRepair.phone
+    });
     writeDatabase(db);
 
     res.status(201).json({
@@ -694,6 +764,11 @@ app.post('/api/upgrades', (req: Request, res: Response) => {
 
     const db = readDatabase();
     db.upgradeRequests.unshift(newUpgrade);
+    upsertCustomerProfileInDb(db, {
+      email: newUpgrade.email,
+      displayName: newUpgrade.customerName,
+      phone: newUpgrade.phone
+    });
     writeDatabase(db);
 
     res.status(201).json({
@@ -702,7 +777,8 @@ app.post('/api/upgrades', (req: Request, res: Response) => {
       referenceNumber: refNum,
       serviceSpeed: speed,
       estimatedTurnaround: speed === 'Express' ? '1–2 days' : '5–7 days',
-      expressFee
+      expressFee,
+      upgrade: newUpgrade
     });
   } catch (error) {
     console.error('Error saving upgrade request:', error);
@@ -744,12 +820,18 @@ app.post('/api/custom-pc-quotes', (req: Request, res: Response) => {
 
     const db = readDatabase();
     db.customPcQuotes.unshift(newQuote);
+    upsertCustomerProfileInDb(db, {
+      email: newQuote.email,
+      displayName: newQuote.customerName,
+      phone: newQuote.phone
+    });
     writeDatabase(db);
 
     res.status(201).json({
       success: true,
       message: 'Desktop PC build enquiry submitted successfully! We will review the parts and reach out with final confirmation.',
-      referenceNumber: refNum
+      referenceNumber: refNum,
+      quote: newQuote
     });
   } catch (error) {
     console.error('Error submitting PC quote:', error);
@@ -940,6 +1022,11 @@ app.post('/api/cheaper-price-requests', (req: Request, res: Response) => {
       db.cheaperPriceRequests = [];
     }
     db.cheaperPriceRequests.unshift(newRequest);
+    upsertCustomerProfileInDb(db, {
+      email: newRequest.email,
+      displayName: newRequest.customerName,
+      phone: newRequest.phone
+    });
     writeDatabase(db);
 
     res.status(201).json({
@@ -2077,6 +2164,30 @@ app.post('/api/orders', async (req: Request, res: Response) => {
 
     const immutableOrder = snapshotImmutableOrderTotals(newOrder);
     db.pcOrders.unshift(immutableOrder);
+    upsertCustomerProfileInDb(db, {
+      email: immutableOrder.email,
+      uid: optionalCustomerUid,
+      displayName: immutableOrder.customerName,
+      phone: immutableOrder.phone,
+      address:
+        immutableOrder.shippingAddress?.addressLine1 &&
+        immutableOrder.shippingAddress.addressLine1 !== 'Workshop Pick-up'
+          ? immutableOrder.shippingAddress.addressLine1
+          : undefined,
+      suburb:
+        immutableOrder.shippingAddress?.suburb &&
+        immutableOrder.shippingAddress.suburb !== 'Local Pick-up'
+          ? immutableOrder.shippingAddress.suburb
+          : undefined,
+      state:
+        immutableOrder.shippingAddress?.state && immutableOrder.shippingAddress.state !== 'AU'
+          ? immutableOrder.shippingAddress.state
+          : undefined,
+      postcode:
+        immutableOrder.shippingAddress?.postcode && immutableOrder.shippingAddress.postcode !== '0000'
+          ? immutableOrder.shippingAddress.postcode
+          : undefined
+    });
     writeDatabase(db);
 
     res.status(201).json({
@@ -2122,11 +2233,17 @@ app.post('/api/contact', (req: Request, res: Response) => {
 
     const db = readDatabase();
     db.contactMessages.unshift(newMessage);
+    upsertCustomerProfileInDb(db, {
+      email: newMessage.email,
+      displayName: newMessage.name,
+      phone: newMessage.phone
+    });
     writeDatabase(db);
 
     res.status(201).json({
       success: true,
-      message: 'Thank you for reaching out! We have received your message and will get back to you shortly.'
+      message: 'Thank you for reaching out! We have received your message and will get back to you shortly.',
+      contactMessage: newMessage
     });
   } catch (error) {
     console.error('Error sending contact message:', error);
@@ -2877,23 +2994,28 @@ app.get('/api/customer/me', verifyCustomer, (req: Request, res: Response) => {
 
 app.put('/api/customer/profile', verifyCustomer, (req: Request, res: Response) => {
   try {
-    const customer = (req as any).customerUser as { email: string; name?: string };
+    const customer = (req as any).customerUser as { uid?: string; email: string; name?: string };
     const email = customer.email.trim().toLowerCase();
     const body = req.body || {};
 
     const db = readDatabase();
-    db.customerProfiles = db.customerProfiles || {};
-    const existing = db.customerProfiles[email];
-    const updated = {
-      email,
-      displayName: String(body.displayName || existing?.displayName || customer.name || '').trim().slice(0, 120),
-      phone: String(body.phone || '').trim().slice(0, 40),
-      suburb: String(body.suburb || '').trim().slice(0, 80),
-      state: String(body.state || 'VIC').trim().slice(0, 20),
-      postcode: String(body.postcode || '').trim().slice(0, 12),
-      updatedAt: new Date().toISOString()
-    };
-    db.customerProfiles[email] = updated;
+    const updated = upsertCustomerProfileInDb(
+      db,
+      {
+        email,
+        uid: customer.uid ?? undefined,
+        displayName:
+          body.displayName !== undefined
+            ? String(body.displayName || '').trim() || customer.name || email.split('@')[0]
+            : customer.name || email.split('@')[0],
+        phone: body.phone !== undefined ? String(body.phone || '') : '',
+        address: body.address !== undefined ? String(body.address || '') : '',
+        suburb: body.suburb !== undefined ? String(body.suburb || '') : '',
+        state: body.state !== undefined ? String(body.state || 'VIC') : 'VIC',
+        postcode: body.postcode !== undefined ? String(body.postcode || '') : ''
+      },
+      { overwrite: true }
+    );
     writeDatabase(db);
 
     res.json({
@@ -3074,20 +3196,33 @@ app.get('/api/admin/data', verifyAdmin, (_req: Request, res: Response) => {
   }
 });
 
-// Unified Real Customer Records derived from orders, repairs, upgrades, quotes, messages
+// Unified Real Customer Records derived from customerProfiles, orders, repairs, upgrades, quotes, messages
 app.get('/api/admin/customers', verifyAdmin, (_req: Request, res: Response) => {
   try {
     const db = readDatabase();
     const map = new Map<string, any>();
 
-    const ensureCustomer = (rawEmail?: string, rawName?: string, rawPhone?: string, timestamp?: string) => {
+    const ensureCustomer = (
+      rawEmail?: string,
+      rawName?: string,
+      rawPhone?: string,
+      timestamp?: string,
+      extra?: { address?: string; suburb?: string; state?: string; postcode?: string; notes?: string; customerId?: string; uid?: string | null }
+    ) => {
       const email = (rawEmail || '').trim().toLowerCase();
       if (!email || !email.includes('@')) return null;
       if (!map.has(email)) {
         map.set(email, {
+          customerId: extra?.customerId || computeCustomerIdServer(email),
+          uid: extra?.uid ?? null,
           email,
           name: (rawName || '').trim() || email,
           phone: (rawPhone || '').trim() || '',
+          address: (extra?.address || '').trim() || '',
+          suburb: (extra?.suburb || '').trim() || '',
+          state: (extra?.state || '').trim() || '',
+          postcode: (extra?.postcode || '').trim() || '',
+          notes: (extra?.notes || '').trim() || '',
           totalOrders: 0,
           totalSpentAUD: 0,
           totalRepairs: 0,
@@ -3095,20 +3230,64 @@ app.get('/api/admin/customers', verifyAdmin, (_req: Request, res: Response) => {
           totalQuotes: 0,
           totalMessages: 0,
           lastActivityAt: timestamp || '',
+          updatedAt: timestamp || '',
           references: [] as Array<{ referenceNumber: string; summary: string; type: string; status: string }>
         });
       }
       const c = map.get(email);
       if (rawName && rawName.trim() && c.name === email) c.name = rawName.trim();
       if (rawPhone && rawPhone.trim() && !c.phone) c.phone = rawPhone.trim();
+      if (extra?.address && !c.address) c.address = extra.address;
+      if (extra?.suburb && !c.suburb) c.suburb = extra.suburb;
+      if (extra?.state && !c.state) c.state = extra.state;
+      if (extra?.postcode && !c.postcode) c.postcode = extra.postcode;
+      if (extra?.notes && !c.notes) c.notes = extra.notes;
+      if (extra?.uid && !c.uid) c.uid = extra.uid;
       if (timestamp && (!c.lastActivityAt || timestamp > c.lastActivityAt)) {
         c.lastActivityAt = timestamp;
       }
       return c;
     };
 
+    for (const prof of Object.values(db.customerProfiles || {})) {
+      if (!prof?.email) continue;
+      const c = ensureCustomer(prof.email, prof.displayName, prof.phone, prof.updatedAt, {
+        customerId: prof.customerId,
+        uid: prof.uid,
+        address: prof.address,
+        suburb: prof.suburb,
+        state: prof.state,
+        postcode: prof.postcode,
+        notes: prof.notes
+      });
+      if (c) {
+        if (prof.displayName) c.name = prof.displayName;
+        if (prof.phone !== undefined) c.phone = prof.phone;
+        if (prof.address !== undefined) c.address = prof.address;
+        if (prof.suburb !== undefined) c.suburb = prof.suburb;
+        if (prof.state !== undefined) c.state = prof.state;
+        if (prof.postcode !== undefined) c.postcode = prof.postcode;
+        if (prof.notes !== undefined) c.notes = prof.notes;
+        if (prof.updatedAt) c.updatedAt = prof.updatedAt;
+      }
+    }
+
     for (const o of db.pcOrders || []) {
-      const c = ensureCustomer(o.email, o.customerName, o.phone, o.updatedAt || o.createdAt);
+      const addrLine =
+        o.shippingAddress?.addressLine1 && o.shippingAddress.addressLine1 !== 'Workshop Pick-up'
+          ? o.shippingAddress.addressLine1
+          : '';
+      const sub =
+        o.shippingAddress?.suburb && o.shippingAddress.suburb !== 'Local Pick-up'
+          ? o.shippingAddress.suburb
+          : '';
+      const c = ensureCustomer(o.email, o.customerName, o.phone, o.updatedAt || o.createdAt, {
+        uid: o.customerUid ?? null,
+        address: addrLine,
+        suburb: sub,
+        state: o.shippingAddress?.state !== 'AU' ? o.shippingAddress?.state : '',
+        postcode: o.shippingAddress?.postcode !== '0000' ? o.shippingAddress?.postcode : ''
+      });
       if (!c) continue;
       c.totalOrders += 1;
       if (o.status !== 'Cancelled') c.totalSpentAUD += Number(o.finalTotal || 0);
@@ -3120,7 +3299,9 @@ app.get('/api/admin/customers', verifyAdmin, (_req: Request, res: Response) => {
       });
     }
     for (const r of db.repairRequests || []) {
-      const c = ensureCustomer(r.email, r.customerName, r.phone, r.updatedAt || r.createdAt);
+      const c = ensureCustomer(r.email, r.customerName, r.phone, r.updatedAt || r.createdAt, {
+        uid: r.customerUid ?? null
+      });
       if (!c) continue;
       c.totalRepairs += 1;
       c.references.push({
@@ -3165,7 +3346,7 @@ app.get('/api/admin/customers', verifyAdmin, (_req: Request, res: Response) => {
     }
 
     const customers = Array.from(map.values()).sort((a, b) =>
-      String(b.lastActivityAt || '').localeCompare(String(a.lastActivityAt || ''))
+      String(b.lastActivityAt || b.updatedAt || '').localeCompare(String(a.lastActivityAt || a.updatedAt || ''))
     );
 
     res.json({ success: true, customers, count: customers.length });
@@ -3175,23 +3356,82 @@ app.get('/api/admin/customers', verifyAdmin, (_req: Request, res: Response) => {
   }
 });
 
-// Update customer contact details across linked records (Admin only)
+// Create or upsert a customer profile directly (Admin only)
+app.post('/api/admin/customers', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const { email, name, phone, address, suburb, state, postcode, notes } = req.body || {};
+    const targetEmail = String(email || '').trim().toLowerCase();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      res.status(400).json({ success: false, error: 'Valid customer email is required' });
+      return;
+    }
+    if (!name || !String(name).trim()) {
+      res.status(400).json({ success: false, error: 'Customer full name is required' });
+      return;
+    }
+
+    const db = readDatabase();
+    const profile = upsertCustomerProfileInDb(
+      db,
+      {
+        email: targetEmail,
+        displayName: String(name).trim(),
+        phone: phone !== undefined ? String(phone) : '',
+        address: address !== undefined ? String(address) : '',
+        suburb: suburb !== undefined ? String(suburb) : '',
+        state: state !== undefined ? String(state || 'VIC') : 'VIC',
+        postcode: postcode !== undefined ? String(postcode) : '',
+        notes: notes !== undefined ? String(notes) : ''
+      },
+      { overwrite: true }
+    );
+    writeDatabase(db);
+    res.status(201).json({ success: true, customer: profile });
+  } catch (error: any) {
+    console.error('Error creating customer record:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to create customer' });
+  }
+});
+
+// Update customer contact & address details across canonical profile + linked records (Admin only)
 app.put('/api/admin/customers/:email', verifyAdmin, (req: Request, res: Response) => {
   try {
     const targetEmail = decodeURIComponent(req.params.email || '').trim().toLowerCase();
-    const { name, phone } = req.body || {};
-    if (!targetEmail) {
+    const { name, phone, address, suburb, state, postcode, notes } = req.body || {};
+    if (!targetEmail || !targetEmail.includes('@')) {
       res.status(400).json({ success: false, error: 'Customer email is required' });
       return;
     }
 
     const db = readDatabase();
-    let updatedCount = 0;
+    const now = new Date().toISOString();
+    const profile = upsertCustomerProfileInDb(
+      db,
+      {
+        email: targetEmail,
+        displayName: name !== undefined ? String(name).trim() : undefined,
+        phone: phone !== undefined ? String(phone).trim() : undefined,
+        address: address !== undefined ? String(address).trim() : undefined,
+        suburb: suburb !== undefined ? String(suburb).trim() : undefined,
+        state: state !== undefined ? String(state).trim() : undefined,
+        postcode: postcode !== undefined ? String(postcode).trim() : undefined,
+        notes: notes !== undefined ? String(notes).trim() : undefined
+      },
+      { overwrite: true }
+    );
+    let updatedCount = profile ? 1 : 0;
 
     for (const o of db.pcOrders || []) {
       if ((o.email || '').trim().toLowerCase() === targetEmail) {
         if (name) o.customerName = String(name).trim();
         if (phone !== undefined) o.phone = String(phone).trim();
+        if (o.shippingAddress && (address !== undefined || suburb !== undefined || state !== undefined || postcode !== undefined)) {
+          if (address !== undefined && String(address).trim()) o.shippingAddress.addressLine1 = String(address).trim();
+          if (suburb !== undefined && String(suburb).trim()) o.shippingAddress.suburb = String(suburb).trim();
+          if (state !== undefined && String(state).trim()) o.shippingAddress.state = String(state).trim();
+          if (postcode !== undefined && String(postcode).trim()) o.shippingAddress.postcode = String(postcode).trim();
+        }
+        o.updatedAt = now;
         updatedCount++;
       }
     }
@@ -3199,6 +3439,7 @@ app.put('/api/admin/customers/:email', verifyAdmin, (req: Request, res: Response
       if ((r.email || '').trim().toLowerCase() === targetEmail) {
         if (name) r.customerName = String(name).trim();
         if (phone !== undefined) r.phone = String(phone).trim();
+        r.updatedAt = now;
         updatedCount++;
       }
     }
@@ -3206,6 +3447,7 @@ app.put('/api/admin/customers/:email', verifyAdmin, (req: Request, res: Response
       if ((u.email || '').trim().toLowerCase() === targetEmail) {
         if (name) u.customerName = String(name).trim();
         if (phone !== undefined) u.phone = String(phone).trim();
+        u.updatedAt = now;
         updatedCount++;
       }
     }
@@ -3225,7 +3467,7 @@ app.put('/api/admin/customers/:email', verifyAdmin, (req: Request, res: Response
     }
 
     writeDatabase(db);
-    res.json({ success: true, updatedCount, email: targetEmail });
+    res.json({ success: true, updatedCount, email: targetEmail, profile });
   } catch (error: any) {
     console.error('Error updating customer contact:', error);
     res.status(500).json({ success: false, error: error.message || 'Failed to update customer' });
@@ -3255,6 +3497,11 @@ app.delete('/api/admin/customers/:email/records', verifyAdmin, (req: Request, re
     db.customPcQuotes = (db.customPcQuotes || []).filter((q) => keepIfOtherEmail(q.email));
     db.contactMessages = (db.contactMessages || []).filter((m) => keepIfOtherEmail(m.email));
     db.cheaperPriceRequests = (db.cheaperPriceRequests || []).filter((c) => keepIfOtherEmail(c.email));
+    db.customerSavedBuilds = (db.customerSavedBuilds || []).filter((b) => keepIfOtherEmail(b.email));
+    if (db.customerProfiles && db.customerProfiles[targetEmail]) {
+      delete db.customerProfiles[targetEmail];
+      removedCount++;
+    }
 
     writeDatabase(db);
     res.json({ success: true, removedCount, email: targetEmail });
@@ -3295,6 +3542,26 @@ app.delete('/api/admin/reviews/:id', verifyAdmin, (req: Request, res: Response) 
   } catch (error) {
     console.error('Error deleting review:', error);
     res.status(500).json({ success: false, error: 'Failed to delete review' });
+  }
+});
+
+// Toggle contact message replied status
+app.post('/api/admin/messages/:id/replied', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { replied } = req.body || {};
+    const db = readDatabase();
+    const msg = (db.contactMessages || []).find((m) => m.id === id);
+    if (!msg) {
+      res.status(404).json({ success: false, error: 'Message not found' });
+      return;
+    }
+    msg.replied = typeof replied === 'boolean' ? replied : true;
+    writeDatabase(db);
+    res.json({ success: true, messageRecord: msg });
+  } catch (error) {
+    console.error('Error updating message status:', error);
+    res.status(500).json({ success: false, error: 'Failed to update contact message' });
   }
 });
 
@@ -4338,12 +4605,19 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
 
     const now = new Date().toISOString();
     const batchId = `imp-${Date.now()}`;
+    const pricingRules = readDatabase().pricingConfig?.rules || DEFAULT_PRICING_RULE_CONFIG;
     let createdCount = 0;
     let updatedCount = 0;
 
     for (const row of validRows) {
       const existing = await firebaseCentrecomService.getProduct(row.productId);
       const publishNow = row.verifiedImageAccepted && !row.isBoxPhoto && Boolean(row.imageUrl);
+      const computed = computeSellingPrice(row.priceAUD, pricingRules, {
+        priceLocked: existing?.priceLocked,
+        productOverridePriceAUD: existing?.productOverridePriceAUD,
+        currentSellingPriceAUD: existing?.priceAUD
+      });
+
       if (existing) {
         await firebaseCentrecomService.saveProduct({
           ...existing,
@@ -4352,9 +4626,10 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
           model: row.model,
           category: row.category,
           subCategory: row.subCategory || existing.subCategory,
-          priceAUD: row.priceAUD,
-          sellingPriceAUD: row.priceAUD,
-          lastKnownPriceAUD: row.priceAUD,
+          supplierCostAUD: row.priceAUD,
+          priceAUD: computed.sellingPriceAUD,
+          sellingPriceAUD: computed.sellingPriceAUD,
+          lastKnownPriceAUD: computed.sellingPriceAUD,
           productUrl: row.productUrl || existing.productUrl,
           imageUrl: row.imageUrl ?? existing.imageUrl,
           published: publishNow ? true : existing.published,
@@ -4394,8 +4669,8 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
           subCategory: row.subCategory,
           retailer: 'Centre Com',
           productUrl: row.productUrl,
-          priceAUD: row.priceAUD,
-          sellingPriceAUD: row.priceAUD,
+          priceAUD: computed.sellingPriceAUD,
+          sellingPriceAUD: computed.sellingPriceAUD,
           supplierCostAUD: row.priceAUD,
           currency: 'AUD',
           gstIncluded: row.gstIncluded,
@@ -4427,7 +4702,7 @@ app.post('/api/admin/catalogue/import-commit', verifyAdmin, async (req: Request,
           lastCheckedAt: now,
           lastSuccessfulCheckAt: publishNow ? now : null,
           priceSource: 'Centre Com',
-          lastKnownPriceAUD: row.priceAUD,
+          lastKnownPriceAUD: computed.sellingPriceAUD,
           refreshAttempts: 0,
           nextRefreshAt: null,
           createdAt: now,
@@ -4616,6 +4891,64 @@ app.post('/api/admin/catalogue/import-rollback/:batchId', verifyAdmin, async (re
   }
 });
 
+// GET /api/admin/catalogue/expansion-progress
+app.get('/api/admin/catalogue/expansion-progress', verifyAdmin, async (_req: Request, res: Response) => {
+  try {
+    const progress = await getCentreComExpansionProgress();
+    res.json({
+      success: true,
+      progress,
+      categorySources: CENTRE_COM_CATEGORY_SOURCES
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Failed to load Centre Com expansion progress' });
+  }
+});
+
+// POST /api/admin/catalogue/crawl
+app.post('/api/admin/catalogue/crawl', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const htmlPayloads = Array.isArray(body.htmlPayloads)
+      ? body.htmlPayloads
+      : typeof body.html === 'string' && body.html.trim()
+      ? [{ category: String(body.category || 'cpu'), sourceUrl: body.sourceUrl ? String(body.sourceUrl) : undefined, html: body.html }]
+      : undefined;
+
+    const progress = await runCentreComExpansionCrawl({
+      categories: Array.isArray(body.categories) ? body.categories : undefined,
+      resume: body.resume !== false,
+      maxPagesPerCategory: body.maxPagesPerCategory ? Number(body.maxPagesPerCategory) : 5,
+      htmlPayloads,
+      retryFailed: Boolean(body.retryFailed),
+      adminEmail: (req as any).adminUser?.email || 'Workshop Admin'
+    });
+
+    res.json({
+      success: true,
+      progress,
+      categorySources: CENTRE_COM_CATEGORY_SOURCES
+    });
+  } catch (error: any) {
+    console.error('Centre Com crawl error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Centre Com expansion crawl failed' });
+  }
+});
+
+// POST /api/admin/catalogue/crawl/reset
+app.post('/api/admin/catalogue/crawl/reset', verifyAdmin, async (_req: Request, res: Response) => {
+  try {
+    const progress = await resetCentreComExpansionProgress();
+    res.json({
+      success: true,
+      progress,
+      categorySources: CENTRE_COM_CATEGORY_SOURCES
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Failed to reset crawl progress' });
+  }
+});
+
 // POST /api/admin/ai-price-checker - Admin AI anomaly & staleness price checker
 app.post('/api/admin/ai-price-checker', verifyAdmin, async (req: Request, res: Response) => {
   try {
@@ -4691,7 +5024,17 @@ app.get('/api/admin/gmail-logs', verifyAdmin, (_req: Request, res: Response) => 
 // POST /api/admin/gmail-logs - Record verified real Gmail send/failure/inbox audit log
 app.post('/api/admin/gmail-logs', verifyAdmin, (req: Request, res: Response) => {
   try {
-    const { action, recipientEmail, recipientName, relatedReference, subject, status, errorMessage, gmailMessageId } = req.body || {};
+    const {
+      action,
+      deliveryMethod,
+      recipientEmail,
+      recipientName,
+      relatedReference,
+      subject,
+      status,
+      errorMessage,
+      gmailMessageId
+    } = req.body || {};
     if (!subject || !status) {
       res.status(400).json({ success: false, error: 'subject and status are required' });
       return;
@@ -4702,6 +5045,7 @@ app.post('/api/admin/gmail-logs', verifyAdmin, (req: Request, res: Response) => 
     const entry: GmailAuditLog = {
       id: `gml-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       action: action === 'resend' ? 'resend' : action === 'read_inbox' ? 'read_inbox' : 'send',
+      deliveryMethod: deliveryMethod === 'smtp_backup' ? 'smtp_backup' : 'gmail_oauth',
       recipientEmail: String(recipientEmail || ''),
       recipientName: recipientName ? String(recipientName) : undefined,
       relatedReference: relatedReference ? String(relatedReference) : undefined,
@@ -4719,6 +5063,72 @@ app.post('/api/admin/gmail-logs', verifyAdmin, (req: Request, res: Response) => 
     res.status(201).json({ success: true, log: entry });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message || 'Failed to record Gmail log' });
+  }
+});
+
+// POST /api/admin/gmail-smtp/send - Server-side Gmail SMTP backup send that survives deployments/cold starts
+app.post('/api/admin/gmail-smtp/send', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const { to, recipientName, relatedReference, subject, bodyText, action } = req.body || {};
+    const recipient = String(to || '').trim();
+    const cleanSubject = String(subject || '').trim();
+    const cleanBody = String(bodyText || '').trim();
+    if (!recipient.includes('@') || !cleanSubject || !cleanBody) {
+      res.status(400).json({
+        success: false,
+        error: 'Valid recipient email, subject, and message body are required.'
+      });
+      return;
+    }
+
+    const adminEmail = (req as any).adminUser?.email || 'n10a.yt@gmail.com';
+    const smtpRes = await dispatchOptionalSmtpEmail({
+      to: recipient,
+      replyTo: adminEmail,
+      subject: cleanSubject,
+      text: cleanBody
+    });
+
+    const db = readDatabase();
+    db.gmailAuditLogs = db.gmailAuditLogs || [];
+    const entry: GmailAuditLog = {
+      id: `gml-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      action: action === 'resend' ? 'resend' : 'send',
+      deliveryMethod: 'smtp_backup',
+      recipientEmail: recipient,
+      recipientName: recipientName ? String(recipientName) : undefined,
+      relatedReference: relatedReference ? String(relatedReference) : undefined,
+      subject: cleanSubject,
+      status: smtpRes.ok ? 'sent' : 'failed',
+      errorMessage: smtpRes.ok ? undefined : smtpRes.error || 'SMTP backup dispatch failed',
+      gmailMessageId: smtpRes.messageId || undefined,
+      adminEmail,
+      createdAt: new Date().toISOString()
+    };
+    db.gmailAuditLogs.unshift(entry);
+    db.gmailAuditLogs = db.gmailAuditLogs.slice(0, 200);
+    writeDatabase(db);
+
+    if (!smtpRes.ok) {
+      res.status(smtpRes.configured ? 502 : 400).json({
+        success: false,
+        configured: smtpRes.configured,
+        deliveryMethod: 'smtp_backup',
+        error:
+          smtpRes.error ||
+          'Gmail SMTP Backup is not configured yet. Set SMTP_HOST, SMTP_USER, and SMTP_PASS (Gmail App Password) in Vercel.'
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      deliveryMethod: 'smtp_backup',
+      messageId: smtpRes.messageId || `smtp-${Date.now()}`,
+      log: entry
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to dispatch email via SMTP backup' });
   }
 });
 
@@ -5178,13 +5588,45 @@ app.post('/api/admin/gemini-settings/key', verifyAdmin, (req: Request, res: Resp
     const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
     const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey : '';
     const settings = saveAdminGeminiApiKey(apiKey, adminEmail);
+    const firestoreEnvelope = getEncryptedSecretEnvelopeForFirestore();
     res.json({
       success: true,
-      message: 'Google Gemini API key encrypted and stored securely on the server.',
-      settings
+      message: 'Google Gemini API key encrypted, saved on the server, and prepared for Firestore vault backup.',
+      settings,
+      firestoreEnvelope
     });
   } catch (error: any) {
     res.status(400).json({ success: false, error: error?.message || 'Failed to save Gemini API key' });
+  }
+});
+
+app.post('/api/admin/gemini-settings/hydrate', verifyAdmin, (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const firestoreEnvelope = req.body?.firestoreEnvelope;
+    const settingsMeta = req.body?.settingsMeta;
+    const result = hydrateEncryptedSecretEnvelope(firestoreEnvelope, settingsMeta, adminEmail);
+    if (!result.hydrated) {
+      res.status(400).json({
+        success: false,
+        hydrated: false,
+        error: result.error || 'Could not hydrate encrypted Gemini key envelope.',
+        settings: getSafeGeminiSettingsStatus()
+      });
+      return;
+    }
+    res.json({
+      success: true,
+      hydrated: true,
+      maskedPreview: result.maskedPreview,
+      settings: getSafeGeminiSettingsStatus()
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      hydrated: false,
+      error: error?.message || 'Failed to hydrate Gemini key vault'
+    });
   }
 });
 

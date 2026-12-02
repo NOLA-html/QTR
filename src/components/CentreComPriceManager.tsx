@@ -287,6 +287,19 @@ export const CentreComPriceManager: React.FC<CentreComPriceManagerProps> = ({
   const [retryingBatchId, setRetryingBatchId] = useState<string | null>(null);
   const [syncingFirestore, setSyncingFirestore] = useState(false);
 
+  // Centre Com Full Catalogue Expansion & Resumable Crawler state
+  const [expansionProgress, setExpansionProgress] = useState<any | null>(null);
+  const [categorySources, setCategorySources] = useState<
+    Array<{ category: string; label: string; group: 'internal' | 'peripheral'; urls: string[] }>
+  >([]);
+  const [crawlRunning, setCrawlRunning] = useState(false);
+  const [showExpansionPanel, setShowExpansionPanel] = useState(true);
+  const [showHtmlFallback, setShowHtmlFallback] = useState(false);
+  const [htmlFallbackCategory, setHtmlFallbackCategory] = useState('cpu');
+  const [htmlFallbackUrl, setHtmlFallbackUrl] = useState('https://www.centrecom.com.au/amd-processors');
+  const [htmlFallbackText, setHtmlFallbackText] = useState('');
+  const [showCrawlErrors, setShowCrawlErrors] = useState(false);
+
   // Manual verify modal state
   const [verifyProduct, setVerifyProduct] = useState<ProductItem | null>(null);
   const [manualPrice, setManualPrice] = useState<string>('');
@@ -314,11 +327,12 @@ export const CentreComPriceManager: React.FC<CentreComPriceManagerProps> = ({
     try {
       setLoading(true);
       const headers = await getAdminAuthHeaders();
-      const [prodRes, statsRes, cfgRes, runsRes] = await Promise.all([
+      const [prodRes, statsRes, cfgRes, runsRes, expRes] = await Promise.all([
         safeFetchJson<any>('/api/firebase/products', { headers }),
         safeFetchJson<any>('/api/firebase/stats', { headers }),
         safeFetchJson<any>('/api/admin/pricing-config', { headers }),
-        safeFetchJson<any>('/api/admin/daily-monitor-runs', { headers })
+        safeFetchJson<any>('/api/admin/daily-monitor-runs', { headers }),
+        safeFetchJson<any>('/api/admin/catalogue/expansion-progress', { headers })
       ]);
 
       if (prodRes.ok && prodRes.data?.success) {
@@ -335,6 +349,10 @@ export const CentreComPriceManager: React.FC<CentreComPriceManagerProps> = ({
       }
       if (runsRes.ok && runsRes.data?.success) {
         setDailyMonitorRuns(runsRes.data.runs || []);
+      }
+      if (expRes.ok && expRes.data?.success) {
+        setExpansionProgress(expRes.data.progress || null);
+        setCategorySources(expRes.data.categorySources || []);
       }
     } catch (err: any) {
       console.error('Failed to load Centre Com pricing data:', err);
@@ -1087,6 +1105,94 @@ export const CentreComPriceManager: React.FC<CentreComPriceManagerProps> = ({
     }
   };
 
+  const handleRunExpansionCrawl = async (opts: { resume: boolean; retryFailed?: boolean }) => {
+    setCrawlRunning(true);
+    setActionError(null);
+    try {
+      const headers = await getAdminAuthHeaders(true);
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/catalogue/crawl', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          resume: opts.resume,
+          retryFailed: Boolean(opts.retryFailed),
+          maxPagesPerCategory: 5
+        })
+      });
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Centre Com expansion crawl failed');
+      }
+      setExpansionProgress(data.progress || null);
+      if (data.progress?.status === 'paused_waf') {
+        setShowHtmlFallback(true);
+      }
+      showToast(data.progress?.lastMessage || 'Centre Com expansion status updated.');
+      await fetchProductsAndStats();
+    } catch (err: any) {
+      setActionError(err.message || 'Centre Com crawl failed');
+    } finally {
+      setCrawlRunning(false);
+    }
+  };
+
+  const handleIngestCategoryHtml = async () => {
+    if (!htmlFallbackText.trim()) {
+      setActionError('Paste saved Centre Com category page HTML first.');
+      return;
+    }
+    setCrawlRunning(true);
+    setActionError(null);
+    try {
+      const headers = await getAdminAuthHeaders(true);
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/catalogue/crawl', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          resume: true,
+          htmlPayloads: [
+            {
+              category: htmlFallbackCategory,
+              sourceUrl: htmlFallbackUrl.trim() || undefined,
+              html: htmlFallbackText
+            }
+          ]
+        })
+      });
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Centre Com HTML ingestion failed');
+      }
+      setExpansionProgress(data.progress || null);
+      setHtmlFallbackText('');
+      showToast(data.progress?.lastMessage || 'Ingested Centre Com category HTML.');
+      await fetchProductsAndStats();
+    } catch (err: any) {
+      setActionError(err.message || 'Centre Com HTML ingestion failed');
+    } finally {
+      setCrawlRunning(false);
+    }
+  };
+
+  const handleResetExpansionProgress = async () => {
+    setCrawlRunning(true);
+    setActionError(null);
+    try {
+      const headers = await getAdminAuthHeaders();
+      const { ok, data, error } = await safeFetchJson<any>('/api/admin/catalogue/crawl/reset', {
+        method: 'POST',
+        headers
+      });
+      if (!ok || !data?.success) {
+        throw new Error(error || data?.error || 'Failed to reset crawl checkpoint');
+      }
+      setExpansionProgress(data.progress || null);
+      showToast('Centre Com expansion checkpoint reset cleanly.');
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to reset checkpoint');
+    } finally {
+      setCrawlRunning(false);
+    }
+  };
+
   const handleRollbackImport = async (batchId: string) => {
     setImportError(null);
     setRollingBackId(batchId);
@@ -1815,6 +1921,253 @@ export const CentreComPriceManager: React.FC<CentreComPriceManagerProps> = ({
           </form>
         )}
       </div>
+
+      {/* Centre Com Catalogue Expansion & Resumable Progress Dashboard */}
+      {expansionProgress && (
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-black text-slate-900">
+                  Centre Com Catalogue Expansion &amp; Resumable Crawler
+                </h3>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                    expansionProgress.status === 'completed'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : expansionProgress.status === 'paused_waf'
+                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                      : expansionProgress.status === 'running'
+                      ? 'bg-sky-100 text-sky-800'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {expansionProgress.status === 'paused_waf'
+                    ? 'Paused (Cloudflare WAF 403 Checkpoint)'
+                    : expansionProgress.status}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {expansionProgress.lastMessage}
+                {expansionProgress.lastCategory && (
+                  <> · Checkpoint: <strong className="font-mono">{expansionProgress.lastCategory}</strong> (page {expansionProgress.lastPageCompleted})</>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={crawlRunning}
+                onClick={() => handleRunExpansionCrawl({ resume: true })}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-black disabled:opacity-50 text-amber-400 font-black text-xs flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${crawlRunning ? 'animate-spin' : ''}`} />
+                <span>{crawlRunning ? 'Crawling...' : expansionProgress.lastPageCompleted > 0 ? 'Resume Crawl' : 'Run Live Crawl'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowHtmlFallback((v) => !v)}
+                className="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold text-xs flex items-center gap-1.5"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{showHtmlFallback ? 'Hide HTML Import' : 'Paste Centre Com HTML'}</span>
+              </button>
+              {Array.isArray(expansionProgress.errors) && expansionProgress.errors.length > 0 && (
+                <button
+                  type="button"
+                  disabled={crawlRunning}
+                  onClick={() => handleRunExpansionCrawl({ resume: true, retryFailed: true })}
+                  className="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs"
+                >
+                  Retry Failed ({expansionProgress.errors.length})
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={crawlRunning}
+                onClick={handleResetExpansionProgress}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExpansionPanel((v) => !v)}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs"
+              >
+                {showExpansionPanel ? 'Collapse' : 'Expand'}
+              </button>
+            </div>
+          </div>
+
+          {showExpansionPanel && (
+            <div className="p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
+                {[
+                  { label: 'Discovered', value: expansionProgress.discoveredCount ?? 0, tone: 'bg-slate-50 text-slate-900 border-slate-200' },
+                  { label: 'Imported', value: expansionProgress.importedCount ?? 0, tone: 'bg-emerald-50 text-emerald-900 border-emerald-200' },
+                  { label: 'Updated', value: expansionProgress.updatedCount ?? 0, tone: 'bg-sky-50 text-sky-900 border-sky-200' },
+                  { label: 'Skipped / Same', value: expansionProgress.skippedExistingCount ?? 0, tone: 'bg-slate-50 text-slate-700 border-slate-200' },
+                  { label: 'Duplicates', value: expansionProgress.duplicatesDetectedCount ?? 0, tone: 'bg-amber-50 text-amber-900 border-amber-200' },
+                  { label: 'Missing Images', value: expansionProgress.missingImagesCount ?? 0, tone: 'bg-rose-50 text-rose-900 border-rose-200' },
+                  { label: 'No Specs', value: expansionProgress.incompleteSpecsCount ?? 0, tone: 'bg-orange-50 text-orange-900 border-orange-200' },
+                  { label: 'Bad Prices', value: expansionProgress.unverifiedPricesCount ?? 0, tone: 'bg-rose-50 text-rose-900 border-rose-200' },
+                  { label: 'Unavailable', value: expansionProgress.unavailableCount ?? 0, tone: 'bg-slate-100 text-slate-700 border-slate-200' },
+                  { label: 'In Builder', value: expansionProgress.connectedToBuilderCount ?? 0, tone: 'bg-indigo-50 text-indigo-900 border-indigo-200' }
+                ].map((stat) => (
+                  <div key={stat.label} className={`rounded-xl border p-2.5 ${stat.tone}`}>
+                    <div className="text-[9.5px] font-bold uppercase tracking-wider opacity-75">{stat.label}</div>
+                    <div className="text-base font-black font-mono mt-0.5">{stat.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800">
+                    Category Coverage ({(expansionProgress.completedCategories || []).length} completed · {(expansionProgress.remainingCategories || []).length} remaining)
+                  </span>
+                  {Array.isArray(expansionProgress.errors) && expansionProgress.errors.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCrawlErrors((v) => !v)}
+                      className="text-[11px] font-bold text-rose-700 hover:underline"
+                    >
+                      {showCrawlErrors ? 'Hide Crawl Errors' : `Inspect Errors (${expansionProgress.errors.length})`}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(expansionProgress.byCategory || {}).map(([cat, info]: [string, any]) => (
+                    <span
+                      key={cat}
+                      className={`px-2 py-1 rounded-lg border text-[10.5px] font-mono ${
+                        info.status === 'completed'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : info.status === 'paused_waf'
+                          ? 'bg-amber-50 border-amber-300 text-amber-900'
+                          : 'bg-white border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {cat}: {info.imported || 0}+{info.updated || 0}u
+                      {info.missingImages > 0 ? ` (${info.missingImages} no-img)` : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {showCrawlErrors && Array.isArray(expansionProgress.errors) && expansionProgress.errors.length > 0 && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-3 max-h-44 overflow-y-auto space-y-1.5">
+                  {expansionProgress.errors.map((err: any, idx: number) => (
+                    <div key={`${err.category}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-rose-200/60 last:border-b-0 pb-1">
+                      <div>
+                        <span className="font-mono font-bold text-rose-900">[{err.category}]</span>{' '}
+                        <span className="text-rose-800">{err.message}</span>
+                      </div>
+                      <span className="font-mono text-[10px] text-rose-600">{err.statusCode ? `HTTP ${err.statusCode}` : 'Network'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {showHtmlFallback && (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
+                  <div>
+                    <h4 className="font-black text-slate-900">
+                      Browser-Supplied Centre Com Category HTML Fallback
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      When Centre Com&apos;s Cloudflare WAF blocks automated cloud server HTTP fetches (HTTP 403), open any official{' '}
+                      <code className="font-mono">centrecom.com.au</code> category page in your browser, save/copy the rendered page HTML, and ingest it here. Unverified prices or missing/box photos are held automatically.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Category</label>
+                      <select
+                        value={htmlFallbackCategory}
+                        onChange={(e) => {
+                          const cat = e.target.value;
+                          setHtmlFallbackCategory(cat);
+                          const src = categorySources.find((s) => s.category === cat);
+                          if (src?.urls?.[0]) setHtmlFallbackUrl(src.urls[0]);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold"
+                      >
+                        {(categorySources.length > 0
+                          ? categorySources
+                          : [
+                              { category: 'cpu', label: 'Processors (CPUs)', urls: ['https://www.centrecom.com.au/amd-processors'] },
+                              { category: 'gpu', label: 'Graphics Cards (GPUs)', urls: ['https://www.centrecom.com.au/nvidia-graphics-cards'] },
+                              { category: 'motherboard', label: 'Motherboards', urls: ['https://www.centrecom.com.au/amd-motherboards'] },
+                              { category: 'ram', label: 'Memory (RAM)', urls: ['https://www.centrecom.com.au/desktop-ram-memory'] },
+                              { category: 'storage', label: 'Storage', urls: ['https://www.centrecom.com.au/nvme-ssd'] },
+                              { category: 'psu', label: 'Power Supplies', urls: ['https://www.centrecom.com.au/power-supplies'] },
+                              { category: 'case', label: 'PC Cases', urls: ['https://www.centrecom.com.au/pc-cases'] },
+                              { category: 'cooler', label: 'CPU Coolers', urls: ['https://www.centrecom.com.au/cpu-coolers'] },
+                              { category: 'fan', label: 'Case Fans', urls: ['https://www.centrecom.com.au/case-fans'] },
+                              { category: 'thermal_paste', label: 'Thermal Paste', urls: ['https://www.centrecom.com.au/thermal-paste'] },
+                              { category: 'monitor', label: 'Monitors', urls: ['https://www.centrecom.com.au/monitors'] },
+                              { category: 'keyboard', label: 'Keyboards', urls: ['https://www.centrecom.com.au/keyboards'] },
+                              { category: 'mouse', label: 'Mice', urls: ['https://www.centrecom.com.au/mice'] },
+                              { category: 'headset', label: 'Headsets', urls: ['https://www.centrecom.com.au/gaming-headsets'] },
+                              { category: 'networking', label: 'Networking', urls: ['https://www.centrecom.com.au/networking'] },
+                              { category: 'cables_accessories', label: 'Accessories', urls: ['https://www.centrecom.com.au/cables-adapters'] }
+                            ]
+                        ).map((src) => (
+                          <option key={src.category} value={src.category}>
+                            {src.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-bold text-slate-700 mb-1">Centre Com Category Source URL</label>
+                      <input
+                        type="url"
+                        value={htmlFallbackUrl}
+                        onChange={(e) => setHtmlFallbackUrl(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 cursor-pointer font-bold text-slate-700">
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-sky-600" />
+                      <span>Upload Saved .html File</span>
+                      <input
+                        type="file"
+                        accept=".html,.htm,text/html"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) f.text().then((txt) => setHtmlFallbackText(txt));
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={crawlRunning || !htmlFallbackText.trim()}
+                      onClick={handleIngestCategoryHtml}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs"
+                    >
+                      {crawlRunning ? 'Ingesting...' : 'Parse & Import Category HTML'}
+                    </button>
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={htmlFallbackText}
+                    onChange={(e) => setHtmlFallbackText(e.target.value)}
+                    placeholder="Paste rendered HTML from https://www.centrecom.com.au/... category page..."
+                    className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-mono text-[11px]"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Filters Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200">

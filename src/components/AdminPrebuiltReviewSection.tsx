@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -41,7 +41,7 @@ interface AdminPrebuiltReviewSectionProps {
 
 type ReviewFilter = 'all' | 'pending_review' | 'approved' | 'changes_requested' | 'rejected';
 
-const SLOT_OPTIONS = {
+const BASE_SLOT_OPTIONS = {
   cpu: BUILDER_PARTS.filter((p) => p.category === 'cpu'),
   cooler: BUILDER_PARTS.filter((p) => p.category === 'cooler'),
   motherboard: BUILDER_PARTS.filter((p) => p.category === 'motherboard'),
@@ -74,6 +74,50 @@ export const AdminPrebuiltReviewSection: React.FC<AdminPrebuiltReviewSectionProp
   });
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  const [importedSlotParts, setImportedSlotParts] = useState<any[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    safeFetchJson<any>('/api/catalogue/published')
+      .then(({ ok, data }) => {
+        if (!active || !ok || !data?.success || !Array.isArray(data.products)) return;
+        setImportedSlotParts(data.products);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const slotOptions = useMemo(() => {
+    const merged: Record<keyof typeof BASE_SLOT_OPTIONS, Array<{ id: string; name: string; price: number }>> = {
+      cpu: BASE_SLOT_OPTIONS.cpu.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      cooler: BASE_SLOT_OPTIONS.cooler.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      motherboard: BASE_SLOT_OPTIONS.motherboard.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      gpu: BASE_SLOT_OPTIONS.gpu.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      ram: BASE_SLOT_OPTIONS.ram.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      storage: BASE_SLOT_OPTIONS.storage.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      case: BASE_SLOT_OPTIONS.case.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      psu: BASE_SLOT_OPTIONS.psu.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+      os: BASE_SLOT_OPTIONS.os.map((p) => ({ id: p.id, name: p.name, price: p.price }))
+    };
+
+    const existingIds = new Set(Object.values(merged).flat().map((x) => x.id));
+    for (const item of importedSlotParts) {
+      const cat = String(item.category || '').toLowerCase() as keyof typeof BASE_SLOT_OPTIONS;
+      if (!(cat in merged)) continue;
+      const id = String(item.id || item.productId || '');
+      if (!id || existingIds.has(id)) continue;
+      existingIds.add(id);
+      merged[cat].push({
+        id,
+        name: `${item.brand || item.manufacturer || ''} ${item.name || item.model || id}`.trim(),
+        price: Number(item.price ?? item.sellingPriceAUD ?? item.priceAUD ?? 0)
+      });
+    }
+    return merged;
+  }, [importedSlotParts]);
+
   const [showDraftModal, setShowDraftModal] = useState(false);
   const [creatingDraft, setCreatingDraft] = useState(false);
   const [draftForm, setDraftForm] = useState({
@@ -82,15 +126,15 @@ export const AdminPrebuiltReviewSection: React.FC<AdminPrebuiltReviewSectionProp
     categoryTier: 'Mid-range' as 'Budget' | 'Mid-range' | 'High performance' | 'Specialist',
     resolution: '1440p' as '1080p' | '1440p' | '1440p high refresh / 4K',
     partIds: {
-      cpu: SLOT_OPTIONS.cpu[0]?.id || '',
-      cooler: SLOT_OPTIONS.cooler[0]?.id || '',
-      motherboard: SLOT_OPTIONS.motherboard[0]?.id || '',
-      gpu: SLOT_OPTIONS.gpu[0]?.id || '',
-      ram: SLOT_OPTIONS.ram[0]?.id || '',
-      storage: SLOT_OPTIONS.storage[0]?.id || '',
-      case: SLOT_OPTIONS.case[0]?.id || '',
-      psu: SLOT_OPTIONS.psu[0]?.id || '',
-      os: SLOT_OPTIONS.os[0]?.id || ''
+      cpu: BASE_SLOT_OPTIONS.cpu[0]?.id || '',
+      cooler: BASE_SLOT_OPTIONS.cooler[0]?.id || '',
+      motherboard: BASE_SLOT_OPTIONS.motherboard[0]?.id || '',
+      gpu: BASE_SLOT_OPTIONS.gpu[0]?.id || '',
+      ram: BASE_SLOT_OPTIONS.ram[0]?.id || '',
+      storage: BASE_SLOT_OPTIONS.storage[0]?.id || '',
+      case: BASE_SLOT_OPTIONS.case[0]?.id || '',
+      psu: BASE_SLOT_OPTIONS.psu[0]?.id || '',
+      os: BASE_SLOT_OPTIONS.os[0]?.id || ''
     }
   });
 
@@ -161,7 +205,7 @@ export const AdminPrebuiltReviewSection: React.FC<AdminPrebuiltReviewSectionProp
         throw new Error(error || data?.error || 'Failed to update manual review decision');
       }
       if (data.prebuilt && isFirebaseAdminSignedIn()) {
-        await syncPrebuiltReviewToFirestore(data.prebuilt).catch(() => {});
+        await syncPrebuiltReviewToFirestore(data.prebuilt);
       }
       setNotice(data.message || `Updated "${selectedPc.name}".`);
       setSelectedPc(null);
@@ -194,7 +238,7 @@ export const AdminPrebuiltReviewSection: React.FC<AdminPrebuiltReviewSectionProp
         throw new Error(error || data?.error || 'Failed to stage new prebuilt draft');
       }
       if (data.prebuilt && isFirebaseAdminSignedIn()) {
-        await syncPrebuiltReviewToFirestore(data.prebuilt).catch(() => {});
+        await syncPrebuiltReviewToFirestore(data.prebuilt);
       }
       setNotice(data.message || 'Staged draft prebuilt in Pending Review.');
       setShowDraftModal(false);
@@ -774,7 +818,7 @@ export const AdminPrebuiltReviewSection: React.FC<AdminPrebuiltReviewSectionProp
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              {(Object.keys(SLOT_OPTIONS) as Array<keyof typeof SLOT_OPTIONS>).map((slot) => (
+              {(Object.keys(slotOptions) as Array<keyof typeof slotOptions>).map((slot) => (
                 <div key={slot}>
                   <label className="font-bold text-slate-700 uppercase text-[10px] block mb-1">{slot}</label>
                   <select
@@ -787,7 +831,7 @@ export const AdminPrebuiltReviewSection: React.FC<AdminPrebuiltReviewSectionProp
                     }
                     className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs"
                   >
-                    {SLOT_OPTIONS[slot].map((part) => (
+                    {slotOptions[slot].map((part) => (
                       <option key={part.id} value={part.id}>
                         {part.name} ({formatAud(part.price)})
                       </option>

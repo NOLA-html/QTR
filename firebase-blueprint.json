@@ -6,9 +6,11 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "maxLength": 150 },
         "displayName": { "type": "string", "maxLength": 120 },
         "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
         "suburb": { "type": "string", "maxLength": 80 },
         "state": { "type": "string", "maxLength": 20 },
         "postcode": { "type": "string", "maxLength": 12 },
@@ -157,7 +159,7 @@
         "wattage": { "type": "number" },
         "stockStatus": {
           "type": "string",
-          "enum": ["in_stock", "low_stock", "out_of_stock", "check_store"]
+          "enum": ["in_stock", "low_stock", "out_of_stock", "check_store", "special_order", "unavailable"]
         },
         "status": {
           "type": "string",
@@ -443,12 +445,241 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["prebuiltId", "name", "basePrice", "reviewStatus", "published", "reviewSource", "updatedAt"]
+    },
+    "AdminSetting": {
+      "title": "AdminSetting",
+      "description": "Encrypted AES-256-GCM Gemini API secret envelope and automation configuration stored exclusively for verified QTR administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "v": { "type": "number" },
+        "iv": { "type": "string", "maxLength": 128 },
+        "tag": { "type": "string", "maxLength": 128 },
+        "ciphertext": { "type": "string", "maxLength": 2000 },
+        "maskedPreview": { "type": "string", "maxLength": 64 },
+        "selectedModel": { "type": "string", "maxLength": 80 },
+        "autoApplyVerifiedMatches": { "type": "boolean" },
+        "lastTestedAt": { "type": "string", "maxLength": 64 },
+        "lastTestOk": { "type": "boolean" },
+        "lastTestModel": { "type": "string", "maxLength": 80 },
+        "lastTestMessage": { "type": "string", "maxLength": 500 },
+        "lastTestError": { "type": "string", "maxLength": 500 },
+        "lastSuccessfulConnectedAt": { "type": "string", "maxLength": 64 },
+        "lastSuccessfulModel": { "type": "string", "maxLength": 80 },
+        "lastTestLatencyMs": { "type": "number" },
+        "lastRunAt": { "type": "string", "maxLength": 64 },
+        "lastRunSummary": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 150 }
+      },
+      "required": ["id", "selectedModel", "updatedAt"]
+    },
+    "PublicRepairStatus": {
+      "title": "PublicRepairStatus",
+      "description": "Strict non-PII repair milestone status document keyed by SHA-256(repair_ref_only:<ref>) for reference-number-only tracking.",
+      "type": "object",
+      "properties": {
+        "refHash": { "type": "string", "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "recordType": { "type": "string", "enum": ["repair"] },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "deviceType": { "type": "string", "maxLength": 60 },
+        "manufacturerAndModel": { "type": "string", "maxLength": 200 },
+        "repairCategory": { "type": "string", "maxLength": 120 },
+        "serviceSpeed": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "maxLength": 80 },
+        "estimatedCompletion": { "type": "string", "maxLength": 80 },
+        "stageHistory": { "type": "array" },
+        "customerUpdates": { "type": "array" },
+        "partsRequired": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["refHash", "recordType", "referenceNumber", "status", "createdAt", "updatedAt"]
+    },
+    "CustomerRecord": {
+      "title": "CustomerRecord",
+      "description": "Canonical customer directory profile keyed by deterministic customerId cust-<hash>.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "suburb": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 20 },
+        "postcode": { "type": "string", "maxLength": 12 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "source": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["customerId", "email", "fullName", "createdAt", "updatedAt"]
+    },
+    "SavedBuild": {
+      "title": "SavedBuild",
+      "description": "Cloud-synced custom PC build belonging to an authenticated customer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "name": { "type": "string", "maxLength": 120 },
+        "platform": { "type": "string", "maxLength": 20 },
+        "partIds": { "type": "object" },
+        "partPrices": { "type": "object" },
+        "extraStorageIds": { "type": "array" },
+        "fanItems": { "type": "array" },
+        "assemblyPackageId": { "type": "string", "maxLength": 40 },
+        "totalAud": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "customerUid", "email", "name", "partIds", "totalAud", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer workshop review moderated by administrators before public display.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 60 },
+        "rating": { "type": "number" },
+        "text": { "type": "string", "maxLength": 1500 },
+        "approved": { "type": "boolean" },
+        "serviceType": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "rating", "text", "approved", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Customer enquiry submitted via contact form.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "replied": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "email", "message", "replied", "createdAt"]
+    },
+    "UpgradeRequest": {
+      "title": "UpgradeRequest",
+      "description": "Customer PC/laptop upgrade request tracked by QTR workshop.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "deviceType": { "type": "string", "maxLength": 60 },
+        "manufacturerAndModel": { "type": "string", "maxLength": 200 },
+        "currentSpecifications": { "type": "string", "maxLength": 1000 },
+        "desiredUpgrades": { "type": "array" },
+        "intendedUse": { "type": "string", "maxLength": 200 },
+        "budget": { "type": "string", "maxLength": 60 },
+        "serviceSpeed": { "type": "string", "enum": ["Regular", "Express"] },
+        "expressFee": { "type": "number" },
+        "additionalNotes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "maxLength": 60 },
+        "trackingToken": { "type": "string", "maxLength": 128 },
+        "technicianNotes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "referenceNumber", "customerName", "email", "deviceType", "status", "createdAt", "updatedAt"]
+    },
+    "CustomPcQuote": {
+      "title": "CustomPcQuote",
+      "description": "Custom PC build quote request submitted from builder or quote flow.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "buildType": { "type": "string", "maxLength": 60 },
+        "prebuiltName": { "type": "string", "maxLength": 200 },
+        "components": { "type": "object" },
+        "totalEstimatedPrice": { "type": "number" },
+        "useCase": { "type": "string", "maxLength": 200 },
+        "budget": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "referenceNumber", "customerName", "email", "buildType", "status", "createdAt", "updatedAt"]
+    },
+    "CustomerSuppliedMotherboard": {
+      "title": "CustomerSuppliedMotherboard",
+      "description": "Customer-supplied motherboard compatibility and inspection submission.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "buildId": { "type": "string", "maxLength": 128 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "sourceType": { "type": "string", "enum": ["catalogue_conversion", "custom_entry"] },
+        "cataloguePartId": { "type": "string", "maxLength": 128 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 160 },
+        "productUrl": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "conditionNotes": { "type": "string", "maxLength": 1000 },
+        "researchedSpecs": { "type": "object" },
+        "researchStatus": { "type": "string", "maxLength": 40 },
+        "compatibilityStatus": { "type": "string", "maxLength": 40 },
+        "compatibilityNotes": { "type": "array" },
+        "currentBuildSummary": { "type": "object" },
+        "adminStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "inspection_passed", "inspection_failed"] },
+        "adminNotes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "referenceNumber", "brand", "model", "adminStatus", "createdAt", "updatedAt"]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Public shipping settings and admin-only notification milestone configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["shipping", "notifications"] },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 150 }
+      },
+      "required": ["id", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Authenticated customer accounts and contact preferences."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRecord" },
+      "description": "Canonical customer directory records linked by verified email or UID."
+    },
+    "/savedBuilds/{buildId}": {
+      "schema": { "$ref": "#/entities/SavedBuild" },
+      "description": "Authenticated customer saved PC builds synced across sessions."
     },
     "/repairs/{repairId}": {
       "schema": { "$ref": "#/entities/RepairRequest" },
@@ -470,6 +701,10 @@
       "schema": { "$ref": "#/entities/AssemblyPackage" },
       "description": "Configurable 3-tier assembly & testing service packages."
     },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Public shipping settings and admin notification configuration."
+    },
     "/pcOrders/{orderId}": {
       "schema": { "$ref": "#/entities/PcOrder" },
       "description": "Customer custom PC & prebuilt orders accessible to owning customer and admin."
@@ -490,6 +725,26 @@
       "schema": { "$ref": "#/entities/CheaperPriceRequest" },
       "description": "Customer submissions for price matching against authorized Australian retailers."
     },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Customer workshop reviews; public can read approved reviews only."
+    },
+    "/contactMessages/{msgId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Customer contact form messages accessible to owner and admin."
+    },
+    "/upgradeRequests/{upgradeId}": {
+      "schema": { "$ref": "#/entities/UpgradeRequest" },
+      "description": "PC and laptop upgrade enquiries accessible to owner and admin."
+    },
+    "/customPcQuotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/CustomPcQuote" },
+      "description": "Custom PC build quote enquiries accessible to owner and admin."
+    },
+    "/customerSuppliedMotherboards/{recordId}": {
+      "schema": { "$ref": "#/entities/CustomerSuppliedMotherboard" },
+      "description": "Customer-supplied motherboard compatibility submissions accessible to owner and admin."
+    },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/Admin" },
       "description": "Authorized staff and administrator accounts."
@@ -497,6 +752,14 @@
     "/prebuilts/{prebuiltId}": {
       "schema": { "$ref": "#/entities/PrebuiltPc" },
       "description": "Manual administrator review status and publishing flags for prebuilt desktop PCs."
+    },
+    "/adminSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSetting" },
+      "description": "Admin-only encrypted secret envelopes and automation preferences surviving deployments."
+    },
+    "/publicRepairStatus/{refHash}": {
+      "schema": { "$ref": "#/entities/PublicRepairStatus" },
+      "description": "Non-PII repair milestone status indexed by SHA-256(repair_ref_only:ref) for reference-only lookup."
     }
   }
 }

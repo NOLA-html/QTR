@@ -129,7 +129,7 @@ test('Staged custom draft stays pending/hidden across public catalog & orders un
       categoryTier: 'Mid-range',
       resolution: '1440p',
       partIds: {
-        cpu: 'cpu-r5-7600',
+        cpu: 'cpu-r5-7600x',
         cooler: 'cooler-deepcool-ak400',
         motherboard: 'mb-asus-tuf-b650em-plus',
         gpu: 'gpu-gigabyte-5060-eagle',

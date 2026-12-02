@@ -12,6 +12,7 @@ import {
   Check
 } from 'lucide-react';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { saveContactMessageToFirestore } from '../utils/firestoreSync.ts';
 
 interface ContactPageProps {
   onNavigate?: (page: string, params?: Record<string, string>) => void;
@@ -60,6 +61,17 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
       if (!result.ok || !result.data?.success) {
         throw new Error(result.error || result.data?.error || 'Failed to submit message.');
       }
+
+      const savedMsg = result.data.contactMessage || {
+        id: result.data.id || `msg-${Date.now()}`,
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+        subject: subject.trim() || 'General Enquiry',
+        message: message.trim(),
+        createdAt: new Date().toISOString()
+      };
+      await saveContactMessageToFirestore(savedMsg);
 
       setSuccess(true);
       setName('');

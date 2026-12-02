@@ -46,6 +46,7 @@ export interface RepairAttachmentMeta {
 export interface GmailAuditLog {
   id: string;
   action: 'send' | 'resend' | 'read_inbox';
+  deliveryMethod?: 'gmail_oauth' | 'smtp_backup';
   recipientEmail: string;
   recipientName?: string;
   relatedReference?: string;

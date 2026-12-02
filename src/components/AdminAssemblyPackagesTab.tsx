@@ -12,6 +12,11 @@ import {
 
 import { getAdminAuthHeaders } from '../utils/adminAuthHeaders.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import {
+  isFirebaseAdminSignedIn,
+  syncAssemblyPackagesToFirestoreAdmin,
+  saveSiteConfigToFirestoreAdmin
+} from '../utils/firestoreSync.ts';
 
 interface AdminAssemblyPackagesTabProps {
   initialPackages?: AssemblyPackage[];
@@ -65,6 +70,9 @@ export const AdminAssemblyPackagesTab: React.FC<AdminAssemblyPackagesTabProps> =
         body: JSON.stringify({ packages })
       });
       if (ok && data?.success) {
+        if (isFirebaseAdminSignedIn()) {
+          await syncAssemblyPackagesToFirestoreAdmin(data.packages || packages);
+        }
         showSuccess('3-Tier Assembly Packages saved and live across Builder & Checkout.');
         onSaved();
       } else {
@@ -89,6 +97,9 @@ export const AdminAssemblyPackagesTab: React.FC<AdminAssemblyPackagesTabProps> =
         body: JSON.stringify(notifSettings)
       });
       if (ok && data?.success) {
+        if (isFirebaseAdminSignedIn()) {
+          await saveSiteConfigToFirestoreAdmin('notifications', notifSettings);
+        }
         showSuccess('Milestone notification automation settings updated.');
         onSaved();
       } else {

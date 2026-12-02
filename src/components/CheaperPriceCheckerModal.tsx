@@ -16,6 +16,7 @@ import {
 import { BuilderPart } from '../data/builderCatalog.ts';
 import { formatAud } from '../utils/pricing.ts';
 import { safeFetchJson } from '../utils/safeFetch.ts';
+import { saveCheaperPriceRequestToFirestore } from '../utils/firestoreSync.ts';
 
 interface CheaperPriceCheckerModalProps {
   isOpen: boolean;
@@ -110,6 +111,10 @@ export const CheaperPriceCheckerModal: React.FC<CheaperPriceCheckerModalProps> =
 
       if (!ok || !data?.success) {
         throw new Error(error || data?.error || 'Failed to evaluate price');
+      }
+
+      if (data.request) {
+        await saveCheaperPriceRequestToFirestore(data.request);
       }
 
       setResult({

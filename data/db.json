@@ -173,6 +173,20 @@
   "appointments": [],
   "dailyMonitorRuns": [
     {
+      "runId": "mon-1796247388593",
+      "melbourneDate": "2026-12-03",
+      "triggeredAt": "2026-12-02T21:36:14.522Z",
+      "completedAt": "2026-12-02T21:36:28.593Z",
+      "triggerSource": "daily_melbourne_scheduler",
+      "status": "failed",
+      "totalChecked": 15,
+      "succeededCount": 0,
+      "changedCount": 0,
+      "flaggedForReviewCount": 0,
+      "failedCount": 15,
+      "summary": "Checked 15 monitored Centre Com items (0 verified, 0 updated, 0 flagged for review, 15 failed)."
+    },
+    {
       "runId": "mon-1796165126820",
       "melbourneDate": "2026-12-02",
       "triggeredAt": "2026-12-01T22:45:12.706Z",

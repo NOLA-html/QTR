@@ -40,11 +40,17 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'name'>('price_asc');
 
   // Structured attribute filters
+  const [groupFilter, setGroupFilter] = useState<'ALL' | 'internal' | 'peripheral'>('ALL');
   const [socketFilter, setSocketFilter] = useState<string>('ALL');
+  const [chipsetFilter, setChipsetFilter] = useState<string>('ALL');
   const [ramTypeFilter, setRamTypeFilter] = useState<string>('ALL');
+  const [capacityFilter, setCapacityFilter] = useState<string>('ALL');
+  const [gpuChipsetFilter, setGpuChipsetFilter] = useState<string>('ALL');
+  const [psuWattageFilter, setPsuWattageFilter] = useState<string>('ALL');
   const [formFactorFilter, setFormFactorFilter] = useState<string>('ALL');
+  const [storageInterfaceFilter, setStorageInterfaceFilter] = useState<string>('ALL');
   const [brandFilter, setBrandFilter] = useState<string>('ALL');
-  const [maxPriceFilter, setMaxPriceFilter] = useState<string>('ALL');
+  const [priceRangeFilter, setPriceRangeFilter] = useState<string>('ALL');
 
   const [detailQty, setDetailQty] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
@@ -173,6 +179,71 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
     return Array.from(byId.values());
   }, [publishedServerProducts]);
 
+  const PERIPHERAL_CATEGORY_SET = useMemo(
+    () => new Set(['peripherals', 'monitor', 'keyboard', 'mouse', 'headset', 'microphone', 'mousepad', 'speakers', 'controller']),
+    []
+  );
+
+  const internalCategoryList = useMemo(
+    () => BUILDER_CATEGORIES.filter((c) => !PERIPHERAL_CATEGORY_SET.has(c.category)),
+    [PERIPHERAL_CATEGORY_SET]
+  );
+
+  const peripheralCategoryList = useMemo(
+    () => BUILDER_CATEGORIES.filter((c) => PERIPHERAL_CATEGORY_SET.has(c.category)),
+    [PERIPHERAL_CATEGORY_SET]
+  );
+
+  const extractAttributes = (p: BuilderPart) => {
+    const specs = (p.specs || {}) as Record<string, any>;
+    const hay = `${p.name} ${p.description || ''} ${Object.values(specs).join(' ')}`;
+
+    const chipset =
+      specs.chipset ||
+      specs.Chipset ||
+      hay.match(/\b(X870E|X870|B850|B840|X670E|X670|B650E|B650|A620|X570|B550|A520|Z890|B860|H810|Z790|B760|H770|H610|Z690|B660)(?:M|I)?\b/i)?.[1]?.toUpperCase() ||
+      '';
+
+    const capacity =
+      specs.capacity ||
+      specs.Capacity ||
+      specs.Memory ||
+      (p.category === 'ram' || p.category === 'storage' || p.category === 'gpu'
+        ? hay.match(/\b(\d+(?:\.\d+)?\s*(?:TB|GB))\b/i)?.[1]?.replace(/\s+/g, '').toUpperCase() || ''
+        : '');
+
+    const gpuChipset =
+      specs.gpuChipset ||
+      specs.GPU ||
+      (p.category === 'gpu'
+        ? (hay.match(/\b((?:RTX|RX)\s*\d{4}(?:\s*(?:Ti|SUPER|XTX|XT|GRE))*|Arc\s*[AB]\d{3})\b/i)?.[1]?.replace(/\s+/g, ' ').toUpperCase() || '')
+        : '');
+
+    const psuWattage =
+      p.category === 'psu' && Number(p.wattage || specs.wattage || 0) > 0
+        ? `${Number(p.wattage || specs.wattage)}W`
+        : p.category === 'psu'
+        ? hay.match(/\b(\d{3,4})\s*W\b/i)?.[1] ? `${hay.match(/\b(\d{3,4})\s*W\b/i)![1]}W` : ''
+        : '';
+
+    const storageInterface =
+      specs.storageType ||
+      p.storageType ||
+      (p.category === 'storage'
+        ? /nvme|m\.2|pcie/i.test(hay)
+          ? /5\.0|gen\s*5/i.test(hay)
+            ? 'NVMe M.2 PCIe 5.0'
+            : 'NVMe M.2 PCIe 4.0'
+          : /sata/i.test(hay)
+          ? /hdd|3\.5/i.test(hay)
+            ? '3.5" SATA HDD'
+            : '2.5" SATA SSD'
+          : ''
+        : '');
+
+    return { chipset, capacity, gpuChipset, psuWattage, storageInterface };
+  };
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { ALL: publishedParts.length };
     for (const part of publishedParts) {
@@ -183,19 +254,35 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
 
   const filterOptions = useMemo(() => {
     const sockets = new Set<string>();
+    const chipsets = new Set<string>();
     const ramTypes = new Set<string>();
+    const capacities = new Set<string>();
+    const gpuChipsets = new Set<string>();
+    const psuWattages = new Set<string>();
     const formFactors = new Set<string>();
+    const storageInterfaces = new Set<string>();
     const brands = new Set<string>();
     for (const p of publishedParts) {
       if (p.socket) sockets.add(p.socket);
       if (p.ramType) ramTypes.add(p.ramType);
       if (p.formFactor) formFactors.add(p.formFactor);
       if (p.brand) brands.add(p.brand);
+      const attrs = extractAttributes(p);
+      if (attrs.chipset) chipsets.add(attrs.chipset);
+      if (attrs.capacity) capacities.add(attrs.capacity);
+      if (attrs.gpuChipset) gpuChipsets.add(attrs.gpuChipset);
+      if (attrs.psuWattage) psuWattages.add(attrs.psuWattage);
+      if (attrs.storageInterface) storageInterfaces.add(attrs.storageInterface);
     }
     return {
       sockets: Array.from(sockets).sort(),
+      chipsets: Array.from(chipsets).sort(),
       ramTypes: Array.from(ramTypes).sort(),
+      capacities: Array.from(capacities).sort(),
+      gpuChipsets: Array.from(gpuChipsets).sort(),
+      psuWattages: Array.from(psuWattages).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)),
       formFactors: Array.from(formFactors).sort(),
+      storageInterfaces: Array.from(storageInterfaces).sort(),
       brands: Array.from(brands).sort()
     };
   }, [publishedParts]);
@@ -214,24 +301,36 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   }, [selectedCategory]);
 
   const hasActiveFilters =
+    groupFilter !== 'ALL' ||
     selectedCategory !== 'ALL' ||
     subCategoryFilter !== 'ALL' ||
     searchQuery.trim() !== '' ||
     socketFilter !== 'ALL' ||
+    chipsetFilter !== 'ALL' ||
     ramTypeFilter !== 'ALL' ||
+    capacityFilter !== 'ALL' ||
+    gpuChipsetFilter !== 'ALL' ||
+    psuWattageFilter !== 'ALL' ||
     formFactorFilter !== 'ALL' ||
+    storageInterfaceFilter !== 'ALL' ||
     brandFilter !== 'ALL' ||
-    maxPriceFilter !== 'ALL';
+    priceRangeFilter !== 'ALL';
 
   const clearAllFilters = () => {
+    setGroupFilter('ALL');
     setSelectedCategory('ALL');
     setSubCategoryFilter('ALL');
     setSearchQuery('');
     setSocketFilter('ALL');
+    setChipsetFilter('ALL');
     setRamTypeFilter('ALL');
+    setCapacityFilter('ALL');
+    setGpuChipsetFilter('ALL');
+    setPsuWattageFilter('ALL');
     setFormFactorFilter('ALL');
+    setStorageInterfaceFilter('ALL');
     setBrandFilter('ALL');
-    setMaxPriceFilter('ALL');
+    setPriceRangeFilter('ALL');
   };
 
   const detailPart: BuilderPart | undefined = selectedId
@@ -240,7 +339,12 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
 
   const filteredParts = useMemo(() => {
     let list = publishedParts.filter((p) => {
+      if (groupFilter === 'internal' && PERIPHERAL_CATEGORY_SET.has(p.category)) return false;
+      if (groupFilter === 'peripheral' && !PERIPHERAL_CATEGORY_SET.has(p.category)) return false;
       if (selectedCategory !== 'ALL' && p.category !== selectedCategory) return false;
+
+      const attrs = extractAttributes(p);
+
       if (subCategoryFilter !== 'ALL') {
         const hay = `${p.category} ${p.storageType || ''} ${p.coolerType || ''} ${p.name} ${Object.values(p.specs || {}).join(' ')}`.toLowerCase();
         if (selectedCategory === 'storage') {
@@ -281,19 +385,33 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
         }
       }
       if (socketFilter !== 'ALL') {
-        const specSocket = p.socket || String(p.specs?.Socket || '');
+        const specSocket = p.socket || String(p.specs?.Socket || p.specs?.socket || '');
         if (!specSocket.toUpperCase().includes(socketFilter.toUpperCase())) return false;
       }
+      if (chipsetFilter !== 'ALL' && attrs.chipset.toUpperCase() !== chipsetFilter.toUpperCase()) return false;
       if (ramTypeFilter !== 'ALL') {
-        const specRam = p.ramType || String(p.specs?.Type || p.specs?.Memory || '');
+        const specRam = p.ramType || String(p.specs?.Type || p.specs?.Memory || p.specs?.ramType || '');
         if (!specRam.toUpperCase().includes(ramTypeFilter.toUpperCase())) return false;
       }
+      if (capacityFilter !== 'ALL' && attrs.capacity.toUpperCase() !== capacityFilter.toUpperCase()) return false;
+      if (gpuChipsetFilter !== 'ALL' && attrs.gpuChipset.toUpperCase() !== gpuChipsetFilter.toUpperCase()) return false;
+      if (psuWattageFilter !== 'ALL' && attrs.psuWattage.toUpperCase() !== psuWattageFilter.toUpperCase()) return false;
       if (formFactorFilter !== 'ALL') {
-        const specFf = p.formFactor || String(p.specs?.['Form Factor'] || '');
+        const specFf = p.formFactor || String(p.specs?.['Form Factor'] || p.specs?.formFactor || '');
         if (!specFf.toLowerCase().includes(formFactorFilter.toLowerCase())) return false;
       }
+      if (
+        storageInterfaceFilter !== 'ALL' &&
+        attrs.storageInterface.toLowerCase() !== storageInterfaceFilter.toLowerCase()
+      ) {
+        return false;
+      }
       if (brandFilter !== 'ALL' && p.brand !== brandFilter) return false;
-      if (maxPriceFilter !== 'ALL' && p.price > Number(maxPriceFilter)) return false;
+      if (priceRangeFilter === '0-150' && p.price > 150) return false;
+      if (priceRangeFilter === '150-350' && (p.price < 150 || p.price > 350)) return false;
+      if (priceRangeFilter === '350-700' && (p.price < 350 || p.price > 700)) return false;
+      if (priceRangeFilter === '700-1200' && (p.price < 700 || p.price > 1200)) return false;
+      if (priceRangeFilter === '1200+' && p.price < 1200) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -313,13 +431,20 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
     return list;
   }, [
     publishedParts,
+    PERIPHERAL_CATEGORY_SET,
+    groupFilter,
     selectedCategory,
     subCategoryFilter,
     socketFilter,
+    chipsetFilter,
     ramTypeFilter,
+    capacityFilter,
+    gpuChipsetFilter,
+    psuWattageFilter,
     formFactorFilter,
+    storageInterfaceFilter,
     brandFilter,
-    maxPriceFilter,
+    priceRangeFilter,
     searchQuery,
     sortBy
   ]);
@@ -668,38 +793,93 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
 
       <div className="qtr-wrap py-10 sm:py-12">
         <div className="flex flex-col gap-8 lg:flex-row">
-          <aside className="lg:w-[248px] lg:shrink-0">
-            <div className="rounded-md border border-slate-200 bg-white lg:sticky lg:top-[84px]">
-              <div className="border-b border-slate-200 px-4 py-3">
+          <aside className="lg:w-[264px] lg:shrink-0">
+            <div className="rounded-md border border-slate-200 bg-white lg:sticky lg:top-[84px] overflow-hidden">
+              <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                 <h2 className="qtr-label text-slate-500">Categories</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupFilter('ALL');
+                    setSelectedCategory('ALL');
+                    setSubCategoryFilter('ALL');
+                  }}
+                  className={`text-[11px] font-semibold ${
+                    groupFilter === 'ALL' && selectedCategory === 'ALL' ? 'text-brand-blue' : 'text-slate-400 hover:text-navy'
+                  }`}
+                >
+                  All ({categoryCounts.ALL || 0})
+                </button>
+              </div>
+
+              <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-navy">
+                  PC Tower Components
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupFilter('internal');
+                    setSelectedCategory('ALL');
+                    setSubCategoryFilter('ALL');
+                  }}
+                  className={`text-[10.5px] font-semibold ${groupFilter === 'internal' ? 'text-brand-blue underline' : 'text-slate-500 hover:text-navy'}`}
+                >
+                  Filter Group
+                </button>
               </div>
               <ul className="divide-y divide-slate-100">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('ALL');
-                      setSubCategoryFilter('ALL');
-                    }}
-                    className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-[12.5px] transition ${
-                      selectedCategory === 'ALL'
-                        ? 'bg-sky-50 font-semibold text-brand-blue'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>ALL</span>
-                    <span className="font-mono text-[11px] text-slate-400">{categoryCounts.ALL || 0}</span>
-                  </button>
-                </li>
-                {BUILDER_CATEGORIES.map((cat) => (
+                {internalCategoryList.map((cat) => (
                   <li key={cat.category}>
                     <button
                       type="button"
                       onClick={() => {
+                        setGroupFilter('internal');
                         setSelectedCategory(cat.category);
                         setSubCategoryFilter('ALL');
                       }}
-                      className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-[12.5px] transition ${
+                      className={`flex w-full items-center justify-between px-4 py-2 text-left text-[12.5px] transition ${
+                        selectedCategory === cat.category
+                          ? 'bg-sky-50 font-semibold text-brand-blue'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {categoryCounts[cat.category] || 0}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="px-4 py-2 bg-slate-50 border-y border-slate-200 flex items-center justify-between">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-navy">
+                  Monitors &amp; Peripherals (External)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupFilter('peripheral');
+                    setSelectedCategory('ALL');
+                    setSubCategoryFilter('ALL');
+                  }}
+                  className={`text-[10.5px] font-semibold ${groupFilter === 'peripheral' ? 'text-brand-blue underline' : 'text-slate-500 hover:text-navy'}`}
+                >
+                  Filter Group
+                </button>
+              </div>
+              <ul className="divide-y divide-slate-100">
+                {peripheralCategoryList.map((cat) => (
+                  <li key={cat.category}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGroupFilter('peripheral');
+                        setSelectedCategory(cat.category);
+                        setSubCategoryFilter('ALL');
+                      }}
+                      className={`flex w-full items-center justify-between px-4 py-2 text-left text-[12.5px] transition ${
                         selectedCategory === cat.category
                           ? 'bg-sky-50 font-semibold text-brand-blue'
                           : 'text-slate-700 hover:bg-slate-50'
@@ -749,6 +929,32 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
 
               <div className="grid gap-2 pt-2 border-t border-slate-100 sm:grid-cols-2 lg:grid-cols-5">
                 <select
+                  aria-label="Filter by manufacturer"
+                  value={brandFilter}
+                  onChange={(e) => setBrandFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Manufacturer: All</option>
+                  {filterOptions.brands.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by price range"
+                  value={priceRangeFilter}
+                  onChange={(e) => setPriceRangeFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Price Range: Any</option>
+                  <option value="0-150">Under A$150</option>
+                  <option value="150-350">A$150 – A$350</option>
+                  <option value="350-700">A$350 – A$700</option>
+                  <option value="700-1200">A$700 – A$1,200</option>
+                  <option value="1200+">A$1,200+</option>
+                </select>
+
+                <select
                   aria-label="Filter by socket"
                   value={socketFilter}
                   onChange={(e) => setSocketFilter(e.target.value)}
@@ -761,19 +967,67 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                 </select>
 
                 <select
+                  aria-label="Filter by chipset"
+                  value={chipsetFilter}
+                  onChange={(e) => setChipsetFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Chipset: All</option>
+                  {filterOptions.chipsets.map((c) => (
+                    <option key={c} value={c}>Chipset: {c}</option>
+                  ))}
+                </select>
+
+                <select
                   aria-label="Filter by memory generation"
                   value={ramTypeFilter}
                   onChange={(e) => setRamTypeFilter(e.target.value)}
                   className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
                 >
-                  <option value="ALL">Memory: All (DDR4/DDR5)</option>
+                  <option value="ALL">RAM Type: All (DDR4/DDR5)</option>
                   {filterOptions.ramTypes.map((r) => (
-                    <option key={r} value={r}>Memory: {r}</option>
+                    <option key={r} value={r}>RAM: {r}</option>
                   ))}
                 </select>
 
                 <select
-                  aria-label="Filter by form factor"
+                  aria-label="Filter by capacity"
+                  value={capacityFilter}
+                  onChange={(e) => setCapacityFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">Capacity: All</option>
+                  {filterOptions.capacities.map((cap) => (
+                    <option key={cap} value={cap}>Capacity: {cap}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by GPU chipset"
+                  value={gpuChipsetFilter}
+                  onChange={(e) => setGpuChipsetFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">GPU Chipset: All</option>
+                  {filterOptions.gpuChipsets.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by PSU wattage"
+                  value={psuWattageFilter}
+                  onChange={(e) => setPsuWattageFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
+                >
+                  <option value="ALL">PSU Wattage: All</option>
+                  {filterOptions.psuWattages.map((w) => (
+                    <option key={w} value={w}>PSU: {w}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by case form factor"
                   value={formFactorFilter}
                   onChange={(e) => setFormFactorFilter(e.target.value)}
                   className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
@@ -785,28 +1039,15 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                 </select>
 
                 <select
-                  aria-label="Filter by brand"
-                  value={brandFilter}
-                  onChange={(e) => setBrandFilter(e.target.value)}
+                  aria-label="Filter by storage interface"
+                  value={storageInterfaceFilter}
+                  onChange={(e) => setStorageInterfaceFilter(e.target.value)}
                   className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
                 >
-                  <option value="ALL">Brand: All</option>
-                  {filterOptions.brands.map((b) => (
-                    <option key={b} value={b}>{b}</option>
+                  <option value="ALL">Storage Interface: All</option>
+                  {filterOptions.storageInterfaces.map((si) => (
+                    <option key={si} value={si}>{si}</option>
                   ))}
-                </select>
-
-                <select
-                  aria-label="Filter by max price"
-                  value={maxPriceFilter}
-                  onChange={(e) => setMaxPriceFilter(e.target.value)}
-                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-navy"
-                >
-                  <option value="ALL">Max Price: Any</option>
-                  <option value="150">Under A$150</option>
-                  <option value="300">Under A$300</option>
-                  <option value="600">Under A$600</option>
-                  <option value="1200">Under A$1,200</option>
                 </select>
               </div>
 

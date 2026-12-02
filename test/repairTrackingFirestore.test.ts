@@ -7,8 +7,10 @@ import type { AddressInfo } from 'node:net';
 
 import {
   computeTrackingLookupHash,
+  computePublicRepairRefHash,
   stripUndefinedDeep,
   buildRepairFirestoreRecord,
+  buildPublicRepairStatusFromRepair,
   buildTrackingLookupFromRepair,
   buildOrderFirestoreRecord,
   buildTrackingLookupFromOrder,
@@ -290,4 +292,51 @@ test('POST /api/repairs + /api/track roundtrip persists submission and protects 
   assert.equal(emailTrack.json.accessMode, 'email');
   assert.equal(emailTrack.json.record.customerName, 'Sam Guest');
   assert.equal(emailTrack.json.record.problemDescription, 'CPU hits 95C under light load');
+});
+
+test('computePublicRepairRefHash & buildPublicRepairStatusFromRepair enforce zero PII on reference-only lookups', async () => {
+  const refHash1 = await computePublicRepairRefHash('QTR-REP-2026-9911');
+  const refHash2 = await computePublicRepairRefHash(' qtr-rep-2026-9911  ');
+  assert.equal(refHash1.length, 64);
+  assert.equal(refHash1, refHash2);
+
+  const publicDoc = buildPublicRepairStatusFromRepair(
+    {
+      referenceNumber: 'QTR-REP-2026-9911',
+      customerName: 'Private Customer',
+      email: 'private@example.com',
+      phone: '0499888777',
+      deviceType: 'Desktop PC',
+      manufacturerAndModel: 'Custom X670E Tower',
+      repairCategory: 'Boot Failure',
+      problemDescription: 'Confidential serial/password notes here',
+      technicianNotes: 'Internal bench notes',
+      privateAdminNotes: 'Margin calculation',
+      repairQuote: { amountAUD: 220, approvalStatus: 'pending' },
+      serviceSpeed: 'Express',
+      status: 'Awaiting Customer Approval',
+      estimatedCompletion: 'Tomorrow 3 PM',
+      stageHistory: [{ stage: 'Received', updatedAt: '2026-12-01T00:00:00.000Z', note: 'Private note' }],
+      customerUpdates: [{ message: 'Status update ready', updatedAt: '2026-12-01T01:00:00.000Z' }],
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T01:00:00.000Z'
+    },
+    refHash1
+  );
+
+  assert.equal(publicDoc.refHash, refHash1);
+  assert.equal(publicDoc.referenceNumber, 'QTR-REP-2026-9911');
+  assert.equal(publicDoc.deviceType, 'Desktop PC');
+  assert.equal(publicDoc.status, 'Awaiting Customer Approval');
+  for (const forbiddenKey of [
+    'customerName',
+    'email',
+    'phone',
+    'problemDescription',
+    'technicianNotes',
+    'privateAdminNotes',
+    'repairQuote'
+  ]) {
+    assert.equal((publicDoc as any)[forbiddenKey], undefined, `Public doc must exclude ${forbiddenKey}`);
+  }
 });
