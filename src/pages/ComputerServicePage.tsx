@@ -377,7 +377,7 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
                 </div>
                 <AddToCalendarButton
                   title={`QTR Repair Drop-off [${repairSuccessData.referenceNumber}]`}
-                  description={`Repair Reference: ${repairSuccessData.referenceNumber}\nSpeed: ${repairSuccessData.serviceSpeed}\nLocation: 25 Emma St Caulfield south 3162\nPhone: 0493 711 832\nHours: Mon–Sat 9am–8pm`}
+                  description={`Repair Reference: ${repairSuccessData.referenceNumber}\nSpeed: ${repairSuccessData.serviceSpeed}\nLocation: QTR Workshop (Melbourne, VIC)\nPhone: 0493 711 832\nHours: Mon–Sat 9am–8pm`}
                   daysFromNow={1}
                   buttonText="Add Drop-off to Google Calendar"
                   className="bg-blue-600 hover:bg-blue-700 text-white"
@@ -715,7 +715,7 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
               {/* Submit Button */}
               <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="text-xs text-slate-500">
-                  Drop-off location: <span className="text-slate-800 font-semibold">25 Emma St Caufield south 3162</span>
+                  Drop-off location: <span className="text-slate-800 font-semibold">Melbourne workshop (details sent after booking)</span>
                 </div>
 
                 <button
@@ -784,7 +784,7 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
                 </div>
                 <AddToCalendarButton
                   title={`QTR Upgrade Assessment [${upgSuccessData.referenceNumber}]`}
-                  description={`Upgrade Enquiry Reference: ${upgSuccessData.referenceNumber}\nSpeed: ${upgSuccessData.serviceSpeed}\nLocation: 25 Emma St Caulfield south 3162\nPhone: 0493 711 832\nHours: Mon–Sat 9am–8pm`}
+                  description={`Upgrade Enquiry Reference: ${upgSuccessData.referenceNumber}\nSpeed: ${upgSuccessData.serviceSpeed}\nLocation: QTR Workshop (Melbourne, VIC)\nPhone: 0493 711 832\nHours: Mon–Sat 9am–8pm`}
                   daysFromNow={1}
                   buttonText="Add Assessment to Google Calendar"
                   className="bg-blue-600 hover:bg-blue-700 text-white"
@@ -1063,7 +1063,7 @@ export const ComputerServicePage: React.FC<ComputerServicePageProps> = ({
               {/* Submit */}
               <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="text-xs text-slate-500">
-                  Drop-off location: <span className="text-slate-800 font-semibold">25 Emma St Caufield south 3162</span>
+                  Drop-off location: <span className="text-slate-800 font-semibold">Melbourne workshop (details sent after booking)</span>
                 </div>
 
                 <button

@@ -186,9 +186,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           deliveryMethodId === 'pickup'
             ? {
                 addressLine1: 'Workshop Pick-up',
-                suburb: suburb.trim() || 'Local Pick-up',
+                suburb: suburb.trim() || 'Melbourne',
                 state: 'VIC',
-                postcode: '3162'
+                postcode: '3000'
               }
             : {
                 addressLine1: addressLine1.trim(),
@@ -419,7 +419,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               </div>
               <AddToCalendarButton
                 title={`QTR Order Enquiry: ${orderConfirmation.pcName} [${orderConfirmation.referenceNumber}]`}
-                description={`Order Enquiry: ${orderConfirmation.pcName}\nTotal: A$${Number(orderConfirmation.finalTotal).toFixed(2)}\nRef: ${orderConfirmation.referenceNumber}\n25 Emma St Caulfield South 3162`}
+                description={`Order Enquiry: ${orderConfirmation.pcName}\nTotal: A$${Number(orderConfirmation.finalTotal).toFixed(2)}\nRef: ${orderConfirmation.referenceNumber}\nQTR Workshop (Melbourne, VIC)`}
                 daysFromNow={orderConfirmation.deliveryMethod?.id === 'express' ? 3 : 5}
                 buttonText="Add to Google Calendar"
               />
@@ -927,7 +927,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         type="text"
                         value={postcode}
                         onChange={(e) => setPostcode(e.target.value)}
-                        placeholder="e.g. 3162"
+                        placeholder="e.g. 3000"
                         className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-brand-blue focus:outline-none"
                       />
                     </div>

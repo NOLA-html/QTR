@@ -33,6 +33,7 @@ interface CartContextType {
   shippingConfig: ShippingConfig;
   assemblyPackages: AssemblyPackage[];
   prebuiltsCatalog: CustomPcProduct[];
+  prebuiltsLoaded: boolean;
   isCartOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
@@ -48,6 +49,7 @@ interface CartContextType {
   pricing: ReturnType<typeof calculatePcOrderPricing> | null;
   refreshShippingConfig: () => Promise<void>;
   refreshAssemblyPackages: () => Promise<void>;
+  refreshPrebuilts: () => Promise<void>;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -78,6 +80,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [prebuiltsCatalog, setPrebuiltsCatalog] = useState<CustomPcProduct[]>(THREE_CUSTOM_PCS);
+  const [prebuiltsLoaded, setPrebuiltsLoaded] = useState(false);
 
   const [pcQuantity, setPcQuantity] = useState<number>(() => {
     try {
@@ -134,15 +137,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const refreshPrebuilts = async () => {
+    const res = await safeFetchJson('/api/prebuilts');
+    const list = res.data?.products || res.data?.prebuilts;
+    if (res.ok && res.data?.success && Array.isArray(list)) {
+      setPrebuiltsCatalog(list);
+      setPrebuiltsLoaded(true);
+    }
+  };
+
   useEffect(() => {
     refreshShippingConfig();
     refreshAssemblyPackages();
-    safeFetchJson('/api/prebuilts').then((res) => {
-      const list = res.data?.products || res.data?.prebuilts;
-      if (res.ok && res.data?.success && Array.isArray(list) && list.length > 0) {
-        setPrebuiltsCatalog(list);
-      }
-    });
+    refreshPrebuilts();
   }, []);
 
   const persistComponents = (items: ComponentCartItem[]) => {
@@ -281,6 +288,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         shippingConfig,
         assemblyPackages,
         prebuiltsCatalog,
+        prebuiltsLoaded,
         isCartOpen,
         openCart: () => setIsCartOpen(true),
         closeCart: () => setIsCartOpen(false),
@@ -295,7 +303,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateDeliveryMethod,
         pricing,
         refreshShippingConfig,
-        refreshAssemblyPackages
+        refreshAssemblyPackages,
+        refreshPrebuilts
       }}
     >
       {children}

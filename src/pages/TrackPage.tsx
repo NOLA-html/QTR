@@ -799,7 +799,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                   <Wrench className="w-3.5 h-3.5 text-brand-blue" />
                   <span>Qwick Tech Repairs · Mon–Sat, 9am–8pm</span>
                 </span>
-                <span>25 Emma St Caulfield South 3162 · 0493 711 832</span>
+                <span>Melbourne, VIC · 0493 711 832</span>
               </div>
             </div>
           ) : (
@@ -1163,7 +1163,7 @@ export const TrackPage: React.FC<TrackPageProps> = ({ initialCode = '', onNaviga
                   <Wrench className="w-3.5 h-3.5 text-brand-blue" />
                   <span>Qwick Tech Repairs · Mon–Sat, 9am–8pm</span>
                 </span>
-                <span>25 Emma St Caulfield South 3162 · 0493 711 832</span>
+                <span>Melbourne, VIC · 0493 711 832</span>
               </div>
             </div>
           )}

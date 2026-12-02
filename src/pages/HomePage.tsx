@@ -12,6 +12,7 @@ import {
   MemoryStick
 } from 'lucide-react';
 import { THREE_CUSTOM_PCS, formatAud } from '../utils/pricing.ts';
+import { useCart } from '../context/CartContext.tsx';
 import { LeaveReviewModal } from '../components/LeaveReviewModal.tsx';
 import { safeFetchJson } from '../utils/safeFetch.ts';
 
@@ -68,6 +69,8 @@ const REPAIR_SERVICE_LINKS = [
 ];
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
+  const { prebuiltsCatalog, prebuiltsLoaded } = useCart();
+  const featuredPrebuilts = (prebuiltsLoaded ? prebuiltsCatalog : THREE_CUSTOM_PCS).slice(0, 4);
   const [trackRef, setTrackRef] = useState('');
   const [reviews, setReviews] = useState<any[]>([]);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
@@ -317,7 +320,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           </div>
 
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {THREE_CUSTOM_PCS.map((pc) => (
+            {featuredPrebuilts.map((pc) => (
               <a
                 key={pc.id}
                 href={`/prebuilt-pcs/${pc.id}`}

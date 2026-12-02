@@ -288,7 +288,7 @@ app.post('/api/repairs/ai-questions', async (req: Request, res: Response) => {
     const activeModel = getGeminiAutomationConfig().selectedModel;
     if (dynamicAiClient) {
       try {
-        const prompt = `You are a concise computer repair intake technician at Qwick Tech Repairs (Caulfield South, Melbourne).
+        const prompt = `You are a concise computer repair intake technician at Qwick Tech Repairs (Melbourne, Australia).
 Customer device: ${deviceType || 'Computer'} (${manufacturerAndModel || 'Unknown model'}).
 Category: ${repairCategory || 'General fault'}.
 Powers on: ${turnsOn || 'Unknown'}.
@@ -1601,7 +1601,7 @@ app.get('/api/config/assembly-packages', (_req: Request, res: Response) => {
   }
 });
 
-// GET /api/prebuilts - Customer-safe 13 researched & signature prebuilt PCs with filtering
+// GET /api/prebuilts - Customer-safe, manually approved & published prebuilt PCs only
 app.get('/api/prebuilts', async (req: Request, res: Response) => {
   try {
     const tier = typeof req.query.tier === 'string' ? req.query.tier.trim().toLowerCase() : '';
@@ -1613,8 +1613,7 @@ app.get('/api/prebuilts', async (req: Request, res: Response) => {
       .filter((p) => p.enabled)
       .sort((a, b) => a.optionNumber - b.optionNumber);
 
-    const allPrebuilts = await prebuiltCatalogService.getAllPrebuilts();
-    let products = allPrebuilts.map((p) => prebuiltCatalogService.sanitizePrebuiltForPublic(p));
+    let products = await prebuiltCatalogService.getPublicPrebuilts();
 
     if (tier && tier !== 'all') {
       products = products.filter(
@@ -1654,7 +1653,7 @@ app.get('/api/prebuilts', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/admin/prebuilts - Admin unstripped prebuilt details, monitor history, alerts & swap suggestions
+// GET /api/admin/prebuilts - Admin unstripped prebuilt details, manual review status, monitor history & swap suggestions
 app.get('/api/admin/prebuilts', verifyAdmin, async (_req: Request, res: Response) => {
   try {
     const products = await prebuiltCatalogService.getAllPrebuilts();
@@ -1662,6 +1661,7 @@ app.get('/api/admin/prebuilts', verifyAdmin, async (_req: Request, res: Response
       success: true,
       count: products.length,
       products,
+      reviewSummary: prebuiltCatalogService.getReviewSummarySync(products),
       history: prebuiltCatalogService.getMonitorHistory(),
       latestSummary: prebuiltCatalogService.getLatestMonitorSummary()
     });
@@ -1671,7 +1671,7 @@ app.get('/api/admin/prebuilts', verifyAdmin, async (_req: Request, res: Response
   }
 });
 
-// POST /api/admin/prebuilts/monitor - Trigger immediate daily price/availability verification across all 13 prebuilts
+// POST /api/admin/prebuilts/monitor - Trigger immediate daily price/availability verification (never auto-approves or auto-publishes)
 app.post('/api/admin/prebuilts/monitor', verifyAdmin, async (_req: Request, res: Response) => {
   try {
     const snapshot = await prebuiltCatalogService.runDailyMonitor({ triggerSource: 'admin_manual' });
@@ -1686,18 +1686,91 @@ app.post('/api/admin/prebuilts/monitor', verifyAdmin, async (_req: Request, res:
   }
 });
 
-// GET /api/products/custom-pcs - Serve all customer-safe prebuilt PCs, assembly packages, and shipping config
+// POST /api/admin/prebuilts/:id/review - Strictly manual admin review & publish decision (AI/automation forbidden)
+app.post('/api/admin/prebuilts/:id/review', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || '';
+    const { action, reviewNotes, checklist, actorType } = req.body || {};
+
+    if (actorType && actorType !== 'human_admin') {
+      res.status(403).json({
+        success: false,
+        error: 'Manual human administrator action required. AI models cannot approve or publish prebuilt PCs.'
+      });
+      return;
+    }
+
+    const allowedActions = ['approve_publish', 'request_changes', 'reject_unpublish', 'mark_pending'];
+    if (!allowedActions.includes(action)) {
+      res.status(400).json({
+        success: false,
+        error: `Invalid review action. Expected one of: ${allowedActions.join(', ')}`
+      });
+      return;
+    }
+
+    const result = await prebuiltCatalogService.reviewPrebuiltManually({
+      prebuiltId: req.params.id,
+      action,
+      actorEmail: adminEmail,
+      actorType: 'human_admin',
+      reviewNotes: typeof reviewNotes === 'string' ? reviewNotes : undefined,
+      checklist: checklist && typeof checklist === 'object' ? checklist : undefined
+    });
+
+    res.json({
+      success: true,
+      message: `Prebuilt PC "${result.prebuilt.name}" updated to ${result.reviewRecord.reviewStatus}.`,
+      ...result
+    });
+  } catch (error: any) {
+    const msg = error?.message || 'Failed to save manual prebuilt review';
+    res.status(msg.includes('not found') ? 404 : 400).json({ success: false, error: msg });
+  }
+});
+
+// POST /api/admin/prebuilts/draft - Stage a new unpublished prebuilt PC configuration in pending_review status
+app.post('/api/admin/prebuilts/draft', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const created = await prebuiltCatalogService.createCustomPrebuiltDraft(req.body || {}, adminEmail);
+    res.status(201).json({
+      success: true,
+      message: `Staged "${created.prebuilt.name}" in Pending Review (unpublished until manually approved).`,
+      ...created
+    });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error?.message || 'Failed to stage prebuilt draft' });
+  }
+});
+
+// DELETE /api/admin/prebuilts/draft/:id - Remove a custom admin-staged draft prebuilt PC
+app.delete('/api/admin/prebuilts/draft/:id', verifyAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || 'Workshop Admin';
+    const removed = await prebuiltCatalogService.deleteCustomPrebuiltDraft(req.params.id, adminEmail);
+    if (!removed) {
+      res.status(404).json({ success: false, error: 'Custom prebuilt draft not found' });
+      return;
+    }
+    res.json({ success: true, message: 'Custom prebuilt draft deleted.' });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || 'Failed to delete draft' });
+  }
+});
+
+// GET /api/products/custom-pcs - Serve manually approved & published customer-safe prebuilt PCs
 app.get('/api/products/custom-pcs', async (_req: Request, res: Response) => {
   try {
     const db = readDatabase();
     const packages = (db.assemblyPackages || DEFAULT_ASSEMBLY_PACKAGES)
       .filter((p) => p.enabled)
       .sort((a, b) => a.optionNumber - b.optionNumber);
-    const allPrebuilts = await prebuiltCatalogService.getAllPrebuilts();
+    const products = await prebuiltCatalogService.getPublicPrebuilts();
     res.json({
       success: true,
       attribution: 'PC components sourced from Centre Com.',
-      products: allPrebuilts.map((p) => prebuiltCatalogService.sanitizePrebuiltForPublic(p)),
+      products,
       buildServices: BUILD_SERVICES,
       assemblyPackages: packages,
       shippingConfig: db.shippingConfig || DEFAULT_SHIPPING_CONFIG
@@ -1781,10 +1854,23 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     const allPackages = db.assemblyPackages || DEFAULT_ASSEMBLY_PACKAGES;
     const enabledPackages = allPackages.filter((p) => p.enabled);
 
-    // Resolve components + PC build across all 13 prebuilts (and custom builder submissions)
-    let resolvedPc = pcId
-      ? (await prebuiltCatalogService.getPrebuiltById(pcId)) || getCustomPcById(pcId)
-      : undefined;
+    // Resolve components + PC build across manually approved prebuilts (and custom builder submissions)
+    let resolvedPc: any = undefined;
+    if (pcId) {
+      const catalogMatch = await prebuiltCatalogService.getPrebuiltById(pcId);
+      if (catalogMatch) {
+        if (catalogMatch.reviewStatus !== 'approved' || catalogMatch.published !== true) {
+          res.status(400).json({
+            success: false,
+            error: `Prebuilt system "${catalogMatch.name}" is currently unpublished or pending manual admin approval and cannot be ordered.`
+          });
+          return;
+        }
+        resolvedPc = catalogMatch;
+      } else {
+        resolvedPc = getCustomPcById(pcId);
+      }
+    }
     if (!resolvedPc && customPc && typeof customPc === 'object' && Array.isArray(customPc.components)) {
       const comps = customPc.components.map((c: any) => ({
         name: String(c.name || 'Component'),
@@ -2060,7 +2146,7 @@ app.post('/api/assistant/chat', async (req: Request, res: Response) => {
     const userQuery = message.trim();
 
     const systemInstruction = `You are the QTR Virtual Technician assistant for "QTR — Quick Tech Repairs", a service of AB Services.
-Address: 25 Emma St Caufield south 3162. Phone: 0493 711 832. Hours: Monday–Saturday, 9am–8pm.
+Location: Melbourne, VIC (Workshop drop-off details provided after booking confirmation). Phone: 0493 711 832. Hours: Monday–Saturday, 9am–8pm.
 
 Key business rules:
 1. Both Windows and Apple computers can be repaired.
@@ -2182,10 +2268,10 @@ However, **Apple repairs are available!** We repair MacBooks, iMacs, and Mac min
 The Express fee is separate from the repair/upgrade cost, which will be provided clearly in your quote before any work starts!`;
     } else if (qLower.includes('hour') || qLower.includes('open') || qLower.includes('location') || qLower.includes('address') || qLower.includes('phone')) {
       reply = `**QTR Quick Tech Repairs Contact Details:**
-• **Address**: 25 Emma St Caufield south 3162
+• **Location**: Melbourne, VIC (Workshop drop-off address provided after booking confirmation)
 • **Phone**: 0493 711 832
 • **Hours**: Monday–Saturday, 9am–8pm (Sunday by appointment)
-Please submit a quick service request online first so we can prepare your drop-off window!`;
+Please submit a quick service request online first so we can confirm your drop-off window and details!`;
     } else if (qLower.includes('blue screen') || qLower.includes('bsod') || qLower.includes('crash')) {
       reply = `Blue screens (BSOD) usually stem from driver corruption, failing memory (RAM), thermal throttling, or SSD storage degradation.
 We recommend submitting a request under **Windows Problems** or **Hardware Problems**. Note any error codes (e.g. WHEA_UNCORRECTABLE_ERROR or MEMORY_MANAGEMENT) so our bench technicians can test your memory and power rails right away.`;
@@ -2200,7 +2286,7 @@ Note: Hardware upgrades are available for Windows laptops and desktops (not avai
 • Determining whether you need a **Repair** or a **Hardware Upgrade**
 • Explaining our **Regular (Free, 5–7 days)** vs **Express ($10–$20, 1–2 days)** turnaround
 • Answering questions about our **NITROFORGE X3060** prebuilt (A$2,015) or custom PC configurations
-• Drop-off details at **25 Emma St Caufield south 3162** (0493 711 832).
+• Workshop drop-off and consultation details in **Melbourne, VIC** (0493 711 832).
 What type of computer or issue can I assist you with today?`;
     }
 

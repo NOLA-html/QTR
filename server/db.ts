@@ -383,11 +383,63 @@ export interface GeminiAutomationConfig {
   lastTestOk?: boolean | null;
   lastTestModel?: string | null;
   lastTestMessage?: string | null;
+  lastTestError?: string | null;
+  lastSuccessfulConnectedAt?: string | null;
+  lastSuccessfulModel?: string | null;
   lastTestLatencyMs?: number | null;
   lastRunAt?: string | null;
   lastRunSummary?: string | null;
   updatedAt: string;
   updatedBy: string;
+}
+
+export type PrebuiltReviewStatus = 'approved' | 'pending_review' | 'changes_requested' | 'rejected';
+
+export interface PrebuiltReviewChecklist {
+  compatibilityVerified: boolean;
+  pricingVerified: boolean;
+  partsAvailabilityVerified: boolean;
+  photosVerified: boolean;
+}
+
+export interface PrebuiltReviewRecord {
+  prebuiltId: string;
+  reviewStatus: PrebuiltReviewStatus;
+  published: boolean;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNotes: string;
+  reviewSource: 'manual_admin' | 'initial_verified_catalog';
+  checklist: PrebuiltReviewChecklist;
+  updatedAt: string;
+}
+
+export interface CustomPrebuiltDraft {
+  id: string;
+  name: string;
+  tagline: string;
+  shortDescription: string;
+  tier: string;
+  categoryTier: 'Budget' | 'Mid-range' | 'High performance' | 'Specialist';
+  resolution: '1080p' | '1440p' | '1440p high refresh / 4K';
+  useCaseTags: string[];
+  description: string;
+  targetAudience: string;
+  partIds: {
+    cpu: string;
+    cooler: string;
+    motherboard: string;
+    gpu: string;
+    ram: string;
+    storage: string;
+    case: string;
+    psu: string;
+    os: string;
+  };
+  features: string[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CustomerProfileRecord {
@@ -448,6 +500,8 @@ export interface DatabaseSchema {
   customerProfiles: Record<string, CustomerProfileRecord>;
   customerSavedBuilds: CustomerSavedBuildRecord[];
   geminiAutomationConfig?: GeminiAutomationConfig;
+  prebuiltReviews?: Record<string, PrebuiltReviewRecord>;
+  customPrebuiltDrafts?: CustomPrebuiltDraft[];
 }
 
 export function buildOrderPartsFromComponents(
@@ -525,12 +579,17 @@ const initialData: DatabaseSchema = {
     lastTestOk: null,
     lastTestModel: null,
     lastTestMessage: null,
+    lastTestError: null,
+    lastSuccessfulConnectedAt: null,
+    lastSuccessfulModel: null,
     lastTestLatencyMs: null,
     lastRunAt: null,
     lastRunSummary: null,
     updatedAt: new Date().toISOString(),
     updatedBy: 'system'
-  }
+  },
+  prebuiltReviews: {},
+  customPrebuiltDrafts: []
 };
 
 function migrateOrderRecord(order: any): PcOrder {
@@ -623,7 +682,12 @@ export function initDatabase(): DatabaseSchema {
       geminiAutomationConfig:
         parsed.geminiAutomationConfig && typeof parsed.geminiAutomationConfig === 'object'
           ? parsed.geminiAutomationConfig
-          : initialData.geminiAutomationConfig
+          : initialData.geminiAutomationConfig,
+      prebuiltReviews:
+        parsed.prebuiltReviews && typeof parsed.prebuiltReviews === 'object'
+          ? parsed.prebuiltReviews
+          : {},
+      customPrebuiltDrafts: Array.isArray(parsed.customPrebuiltDrafts) ? parsed.customPrebuiltDrafts : []
     };
     return merged;
   } catch (err) {

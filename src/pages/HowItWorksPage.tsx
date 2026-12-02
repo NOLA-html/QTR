@@ -68,7 +68,7 @@ export const HowItWorksPage: React.FC<HowItWorksPageProps> = ({ onNavigateToRequ
             Physical Assessment &amp; Transparent Quote
           </h3>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Once dropped off at 25 Emma St Caulfield South, we run hardware diagnostics (power rails, memory integrity, thermal throttling, drive health). We then provide you with the exact quote. No work is started until you approve it.
+            Once dropped off at our Melbourne workshop, we run hardware diagnostics (power rails, memory integrity, thermal throttling, drive health). We then provide you with the exact quote. No work is started until you approve it.
           </p>
           <ul className="space-y-2 text-xs text-slate-600">
             <li className="flex items-center gap-2">

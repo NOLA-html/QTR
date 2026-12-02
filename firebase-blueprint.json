@@ -417,6 +417,32 @@
         "createdAt": { "type": "string" }
       },
       "required": ["uid", "email", "role"]
+    },
+    "PrebuiltPc": {
+      "title": "PrebuiltPc",
+      "description": "Prebuilt PC manual review, approval, compatibility, and publishing record managed exclusively by administrators.",
+      "type": "object",
+      "properties": {
+        "prebuiltId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "categoryTier": { "type": "string", "maxLength": 60 },
+        "basePrice": { "type": "number" },
+        "assembledMaxPrice": { "type": "number" },
+        "pricingStatus": { "type": "string", "maxLength": 60 },
+        "compatibilityStatus": { "type": "string", "enum": ["GREEN", "YELLOW", "RED"] },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["approved", "pending_review", "changes_requested", "rejected"]
+        },
+        "published": { "type": "boolean" },
+        "reviewedBy": { "type": "string", "maxLength": 150 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "reviewNotes": { "type": "string", "maxLength": 2000 },
+        "reviewSource": { "type": "string", "enum": ["manual_admin", "initial_verified_catalog"] },
+        "checklist": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["prebuiltId", "name", "basePrice", "reviewStatus", "published", "reviewSource", "updatedAt"]
     }
   },
   "firestore": {
@@ -467,6 +493,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/Admin" },
       "description": "Authorized staff and administrator accounts."
+    },
+    "/prebuilts/{prebuiltId}": {
+      "schema": { "$ref": "#/entities/PrebuiltPc" },
+      "description": "Manual administrator review status and publishing flags for prebuilt desktop PCs."
     }
   }
 }

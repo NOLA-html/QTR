@@ -66,7 +66,7 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
 
   // Collection details
   const [collectionMethod, setCollectionMethod] = useState<'Pending' | 'Workshop Collection' | 'Courier Return'>('Pending');
-  const [collectionLocation, setCollectionLocation] = useState('25 Emma St, Caulfield South VIC 3162');
+  const [collectionLocation, setCollectionLocation] = useState('QTR Melbourne Workshop (Address confirmed upon booking)');
   const [collectionWindow, setCollectionWindow] = useState('');
   const [collectionTracking, setCollectionTracking] = useState('');
   const [collectionNotes, setCollectionNotes] = useState('');
@@ -108,7 +108,7 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
 
     const cd = repair.collectionDetails || {};
     setCollectionMethod(cd.method || 'Pending');
-    setCollectionLocation(cd.location || '25 Emma St, Caulfield South VIC 3162');
+    setCollectionLocation(cd.location || 'QTR Melbourne Workshop (Address confirmed upon booking)');
     setCollectionWindow(cd.readyWindow || '');
     setCollectionTracking(cd.trackingNumber || '');
     setCollectionNotes(cd.notes || '');
@@ -213,7 +213,7 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
     setEmailSubject(repair.confirmationEmail?.subject || 'QTR — Your Repair Request Has Been Received');
     setEmailBody(
       repair.confirmationEmail?.body ||
-        `Hello ${repair.customerName},\n\nThank you for submitting your repair request with Qwick Tech Repairs (QTR).\n\nRepair Reference: ${repair.referenceNumber}\nDevice: ${repair.deviceType} — ${repair.manufacturerAndModel}\nIssue: ${repair.repairCategory}\nStatus: Received\n\nTrack your repair anytime:\n${trackingUrl.startsWith('http') ? trackingUrl : `${window.location.origin}${trackingUrl}`}\n\nRegards,\nQwick Tech Repairs (QTR)\n25 Emma St, Caulfield South VIC 3162\n0493 711 832`
+        `Hello ${repair.customerName},\n\nThank you for submitting your repair request with Qwick Tech Repairs (QTR).\n\nRepair Reference: ${repair.referenceNumber}\nDevice: ${repair.deviceType} — ${repair.manufacturerAndModel}\nIssue: ${repair.repairCategory}\nStatus: Received\n\nTrack your repair anytime:\n${trackingUrl.startsWith('http') ? trackingUrl : `${window.location.origin}${trackingUrl}`}\n\nRegards,\nQwick Tech Repairs (QTR)\nMelbourne, VIC\n0493 711 832`
     );
     setAllowResend(false);
   };
@@ -225,7 +225,7 @@ export const AdminRepairOperationsModal: React.FC<AdminRepairOperationsModalProp
     setEmailBody(
       `Hi ${repair.customerName},\n\nThe status of your repair request (${repair.referenceNumber}) has been updated to: ${status}.${
         technicianNotes.trim() ? `\n\nWorkshop update:\n${technicianNotes.trim()}` : ''
-      }\n\nYou can track live progress anytime at:\n${trackingUrl}\n\nRegards,\nQwick Tech Repairs (QTR)\n25 Emma St, Caulfield South VIC 3162\n0493 711 832`
+      }\n\nYou can track live progress anytime at:\n${trackingUrl}\n\nRegards,\nQwick Tech Repairs (QTR)\nMelbourne, VIC\n0493 711 832`
     );
     setAllowResend(false);
   };

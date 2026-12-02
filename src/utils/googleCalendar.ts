@@ -68,7 +68,7 @@ export async function createCalendarEvent(params: {
   const body = {
     summary: params.summary,
     description: params.description,
-    location: params.location || '25 Emma St Caulfield south 3162 (QTR Workshop)',
+    location: params.location || 'QTR Workshop (Melbourne, VIC)',
     start: {
       dateTime: params.startIso,
       timeZone: 'Australia/Melbourne'

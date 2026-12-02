@@ -74,7 +74,7 @@ export const TechAssistantWidget: React.FC<TechAssistantWidgetProps> = ({
           ...prev,
           {
             role: 'model',
-            text: "I'm having a brief connection hiccup. For urgent assistance, please call us directly at 0493 711 832 or drop in at 25 Emma St Caufield south 3162."
+            text: "I'm having a brief connection hiccup. For urgent assistance, please call us directly at 0493 711 832 or send a message via our Contact page."
           }
         ]);
       }
@@ -264,7 +264,7 @@ export const TechAssistantWidget: React.FC<TechAssistantWidgetProps> = ({
 
             <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
               <span>Never share passwords in chat.</span>
-              <span>25 Emma St Caufield south 3162</span>
+              <span>Melbourne, VIC · 0493 711 832</span>
             </div>
           </div>
         </div>

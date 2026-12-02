@@ -83,10 +83,11 @@ export const DesktopPcsPage: React.FC<DesktopPcsPageProps> = ({
   onNavigate,
   onNavigateToCheckout
 }) => {
-  const { addToCart, buildServiceId, prebuiltsCatalog } = useCart();
+  const { addToCart, prebuiltsCatalog, prebuiltsLoaded } = useCart();
 
-  const systemsList: CustomPcProduct[] =
-    prebuiltsCatalog && prebuiltsCatalog.length > 0 ? prebuiltsCatalog : THREE_CUSTOM_PCS;
+  const systemsList: CustomPcProduct[] = prebuiltsLoaded
+    ? prebuiltsCatalog
+    : THREE_CUSTOM_PCS;
 
   // Filters state
   const [selectedTier, setSelectedTier] = useState<string>('All');

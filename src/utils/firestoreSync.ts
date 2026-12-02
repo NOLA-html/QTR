@@ -614,3 +614,56 @@ export async function fetchProductsFromFirestore(publishedOnly = true): Promise<
     return [];
   }
 }
+
+// ==========================================
+// 5. PREBUILT PC REVIEW & PUBLISH SYNC (/prebuilts/{prebuiltId})
+// ==========================================
+
+export async function syncPrebuiltReviewToFirestore(prebuilt: any): Promise<boolean> {
+  if (!isFirebaseAdminSignedIn() || !prebuilt?.id) return false;
+  const prebuiltId = String(prebuilt.id)
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '-');
+  if (!prebuiltId) return false;
+
+  const reviewStatus = ['approved', 'pending_review', 'changes_requested', 'rejected'].includes(
+    prebuilt.reviewStatus
+  )
+    ? prebuilt.reviewStatus
+    : 'pending_review';
+  const published = reviewStatus === 'approved' && Boolean(prebuilt.published);
+  const compatStatus = ['GREEN', 'YELLOW', 'RED'].includes(prebuilt.compatibilitySummary?.status)
+    ? prebuilt.compatibilitySummary.status
+    : 'GREEN';
+
+  const docData = stripUndefinedDeep({
+    prebuiltId,
+    name: String(prebuilt.name || prebuiltId).slice(0, 160),
+    categoryTier: String(prebuilt.categoryTier || prebuilt.tier || 'Mid-range').slice(0, 60),
+    basePrice: Math.max(0, Number(prebuilt.basePrice || 0)),
+    assembledMaxPrice: Math.max(0, Number(prebuilt.assembledMaxPrice ?? Number(prebuilt.basePrice || 0) + 250)),
+    pricingStatus: String(prebuilt.pricingStatus || 'Recently verified').slice(0, 60),
+    compatibilityStatus: compatStatus,
+    reviewStatus,
+    published,
+    reviewedBy: prebuilt.reviewedBy ? String(prebuilt.reviewedBy).slice(0, 150) : null,
+    reviewedAt: prebuilt.reviewedAt ? String(prebuilt.reviewedAt).slice(0, 64) : null,
+    reviewNotes: String(prebuilt.reviewNotes || '').slice(0, 2000),
+    reviewSource: prebuilt.reviewSource === 'manual_admin' ? 'manual_admin' : 'initial_verified_catalog',
+    checklist: prebuilt.reviewChecklist || {
+      compatibilityVerified: false,
+      pricingVerified: false,
+      partsAvailabilityVerified: false,
+      photosVerified: false
+    },
+    updatedAt: new Date().toISOString()
+  });
+
+  try {
+    await setDoc(doc(db, 'prebuilts', prebuiltId), docData, { merge: true });
+    return true;
+  } catch (err) {
+    console.warn(`Firestore prebuilt review sync warning (${prebuiltId}):`, err);
+    return false;
+  }
+}

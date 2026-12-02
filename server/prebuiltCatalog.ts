@@ -11,6 +11,23 @@ import {
 import { evaluateBuildCompatibility } from '../src/utils/compatibility.ts';
 import { firebaseCentrecomService, type FirebaseProduct } from './firebaseCentrecomService.ts';
 import { getReadableDataPath, getWritableDataPath, getWritableDataDir } from './storageDir.ts';
+import {
+  appendSecurityLog,
+  readDatabase,
+  writeDatabase,
+  type CustomPrebuiltDraft,
+  type PrebuiltReviewChecklist,
+  type PrebuiltReviewRecord
+} from './db.ts';
+import {
+  applyManualPrebuiltReviewDecision,
+  createDefaultChecklist,
+  isPrebuiltPubliclyVisible,
+  resolvePrebuiltReviewRecord,
+  summarizePrebuiltReviews,
+  type PrebuiltReviewAction,
+  type ReviewActorType
+} from './prebuiltReviewLogic.ts';
 
 export type PrebuiltPricingStatus =
   | 'Live verified'
@@ -660,6 +677,18 @@ function buildFromBlueprint(
     lastPriceVerifiedAt: new Date().toISOString(),
     swapSuggestions: swaps,
     components,
+    compatibilitySummary: {
+      status: compatReport.status,
+      statusLabel: compatReport.statusLabel,
+      summary: compatReport.summary,
+      estimatedWattage: compatReport.estimatedWattage,
+      recommendedPsuWattage: compatReport.recommendedPsuWattage,
+      issues: compatReport.checks.map((c) => ({
+        category: c.category,
+        status: c.status,
+        detail: c.detail
+      }))
+    },
     specsSummary: {
       cpu: PART_MAP.get(bp.partIds.cpu)?.name || '',
       gpu: PART_MAP.get(bp.partIds.gpu)?.name || '',
@@ -738,24 +767,132 @@ class PrebuiltCatalogService {
   public async getAllPrebuilts(): Promise<CustomPcProduct[]> {
     const allProducts = await firebaseCentrecomService.getAllProducts();
     const liveMap = new Map<string, FirebaseProduct>(allProducts.map((p) => [p.productId, p]));
+    const dbState = readDatabase();
+    const storedReviews = dbState.prebuiltReviews || {};
+
+    const attachReviewState = (pc: CustomPcProduct): CustomPcProduct => {
+      const reviewRecord = resolvePrebuiltReviewRecord(pc, storedReviews[pc.id]);
+      return {
+        ...pc,
+        reviewStatus: reviewRecord.reviewStatus,
+        published: reviewRecord.published,
+        reviewedBy: reviewRecord.reviewedBy,
+        reviewedAt: reviewRecord.reviewedAt,
+        reviewNotes: reviewRecord.reviewNotes,
+        reviewSource: reviewRecord.reviewSource,
+        reviewChecklist: reviewRecord.checklist
+      };
+    };
 
     const signatureBuilds: CustomPcProduct[] = THREE_CUSTOM_PCS.map((pc) => {
       const meta = classifySignaturePcMetadata(pc);
       const pricing = getPrebuiltPricingBreakdown(pc.basePrice);
+      const matchedParts: Record<string, BuilderPart> = {};
+      for (const comp of pc.components || []) {
+        const lower = comp.name.toLowerCase();
+        const cat = comp.category.toLowerCase();
+        const slot =
+          cat === 'cpu'
+            ? 'cpu'
+            : cat.includes('cooler')
+            ? 'cooler'
+            : cat === 'motherboard'
+            ? 'motherboard'
+            : cat === 'gpu' || cat === 'graphics'
+            ? 'gpu'
+            : cat === 'ram' || cat === 'memory'
+            ? 'ram'
+            : cat === 'ssd' || cat === 'storage'
+            ? 'storage'
+            : cat === 'case'
+            ? 'case'
+            : cat === 'psu' || cat.includes('power')
+            ? 'psu'
+            : cat.includes('os') || cat.includes('operating')
+            ? 'os'
+            : '';
+        if (!slot) continue;
+        const cleanedComp = lower.replace(/[^a-z0-9]+/g, ' ').trim();
+        const compTokens = new Set(cleanedComp.split(/\s+/).filter((t) => t.length >= 2));
+        const candidates = BUILDER_PARTS.filter((bp) => bp.category === slot);
+        let bestHit: BuilderPart | undefined;
+        let bestScore = -1;
+        for (const bp of candidates) {
+          const bpClean = bp.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          const bpTokens = bpClean.split(/\s+/).filter((t) => t.length >= 2);
+          let overlap = 0;
+          for (const tok of bpTokens) {
+            if (compTokens.has(tok)) overlap += tok.length >= 4 ? 3 : 1;
+          }
+          if (cleanedComp.includes(bpClean)) overlap += 20;
+          if (overlap > bestScore) {
+            bestScore = overlap;
+            bestHit = bp;
+          }
+        }
+        if (bestHit && bestScore > 0) matchedParts[slot] = bestHit;
+      }
+      const compat = evaluateBuildCompatibility(matchedParts, BUILDER_PARTS);
       const enriched: CustomPcProduct = {
         ...pc,
         ...meta,
         assembledMaxPrice: pricing.assembledMaxPrice,
         assembledStartingPrice: pricing.assembledStartingPrice,
         pricingStatus: 'Recently verified',
-        lastPriceVerifiedAt: new Date().toISOString()
+        lastPriceVerifiedAt: new Date().toISOString(),
+        compatibilitySummary: {
+          status: compat.status,
+          statusLabel: compat.statusLabel,
+          summary: compat.summary || 'Curated QTR workshop signature build verified compatible.',
+          estimatedWattage: compat.estimatedWattage || 350,
+          recommendedPsuWattage: compat.recommendedPsuWattage || 650,
+          issues: compat.checks.map((c) => ({
+            category: c.category,
+            status: c.status,
+            detail: c.detail
+          }))
+        }
       };
       enriched.filterTags = computePrebuiltFilterTags(enriched);
-      return enriched;
+      return attachReviewState(enriched);
     });
 
-    const researchedBuilds = RESEARCHED_BLUEPRINTS.map((bp) => buildFromBlueprint(bp, liveMap));
-    return [...signatureBuilds, ...researchedBuilds];
+    const researchedBuilds = RESEARCHED_BLUEPRINTS.map((bp) =>
+      attachReviewState(buildFromBlueprint(bp, liveMap))
+    );
+
+    const customDrafts: CustomPcProduct[] = (dbState.customPrebuiltDrafts || []).map((draft) => {
+      const bp: ResearchedPrebuiltBlueprint = {
+        id: draft.id,
+        name: draft.name,
+        tagline: draft.tagline,
+        shortDescription: draft.shortDescription,
+        tier: draft.tier,
+        categoryTier: draft.categoryTier,
+        useCaseTags: draft.useCaseTags,
+        resolution: draft.resolution,
+        accentColor: 'blue',
+        badge: draft.categoryTier,
+        description: draft.description,
+        aboutParagraphs: [draft.description],
+        targetAudience: draft.targetAudience,
+        researchSummary: `Admin-staged build draft created by ${draft.createdBy}.`,
+        partIds: draft.partIds,
+        features: draft.features
+      };
+      const built = buildFromBlueprint(bp, liveMap);
+      built.isCustomDraft = true;
+      return attachReviewState(built);
+    });
+
+    return [...signatureBuilds, ...researchedBuilds, ...customDrafts];
+  }
+
+  public async getPublicPrebuilts(): Promise<CustomPcProduct[]> {
+    const all = await this.getAllPrebuilts();
+    return all
+      .filter((pc) => isPrebuiltPubliclyVisible(pc))
+      .map((pc) => this.sanitizePrebuiltForPublic(pc));
   }
 
   public async getPrebuiltById(id: string): Promise<CustomPcProduct | undefined> {
@@ -764,6 +901,204 @@ class PrebuiltCatalogService {
     return all.find(
       (pc) => pc.id.toLowerCase() === normalized || pc.name.toLowerCase().replace(/\s+/g, '-') === normalized
     );
+  }
+
+  public async getPublicPrebuiltById(id: string): Promise<CustomPcProduct | undefined> {
+    const pc = await this.getPrebuiltById(id);
+    if (!pc || !isPrebuiltPubliclyVisible(pc)) return undefined;
+    return pc;
+  }
+
+  public async reviewPrebuiltManually(params: {
+    prebuiltId: string;
+    action: PrebuiltReviewAction;
+    actorEmail: string;
+    actorType: ReviewActorType;
+    reviewNotes?: string;
+    checklist?: Partial<PrebuiltReviewChecklist>;
+  }): Promise<{
+    prebuilt: CustomPcProduct;
+    reviewRecord: PrebuiltReviewRecord;
+    summary: ReturnType<typeof summarizePrebuiltReviews>;
+  }> {
+    const target = await this.getPrebuiltById(params.prebuiltId);
+    if (!target) {
+      throw new Error(`Prebuilt PC "${params.prebuiltId}" was not found.`);
+    }
+
+    const dbState = readDatabase();
+    dbState.prebuiltReviews = dbState.prebuiltReviews || {};
+
+    const updatedRecord = applyManualPrebuiltReviewDecision({
+      prebuilt: target,
+      currentRecord: dbState.prebuiltReviews[target.id],
+      action: params.action,
+      actorEmail: params.actorEmail,
+      actorType: params.actorType,
+      reviewNotes: params.reviewNotes,
+      checklist: params.checklist
+    });
+
+    dbState.prebuiltReviews[target.id] = updatedRecord;
+    writeDatabase(dbState);
+
+    appendSecurityLog({
+      actorEmail: updatedRecord.reviewedBy || params.actorEmail,
+      action: `manual_prebuilt_${params.action}`,
+      target: target.id,
+      outcome: 'allowed',
+      detail: `Review status -> ${updatedRecord.reviewStatus} (published=${updatedRecord.published})`
+    });
+
+    const refreshedAll = await this.getAllPrebuilts();
+    const updatedPrebuilt = refreshedAll.find((p) => p.id === target.id) || {
+      ...target,
+      reviewStatus: updatedRecord.reviewStatus,
+      published: updatedRecord.published,
+      reviewedBy: updatedRecord.reviewedBy,
+      reviewedAt: updatedRecord.reviewedAt,
+      reviewNotes: updatedRecord.reviewNotes,
+      reviewSource: updatedRecord.reviewSource,
+      reviewChecklist: updatedRecord.checklist
+    };
+
+    return {
+      prebuilt: updatedPrebuilt,
+      reviewRecord: updatedRecord,
+      summary: summarizePrebuiltReviews(refreshedAll)
+    };
+  }
+
+  public async createCustomPrebuiltDraft(
+    payload: {
+      name: string;
+      tagline: string;
+      categoryTier: 'Budget' | 'Mid-range' | 'High performance' | 'Specialist';
+      resolution: '1080p' | '1440p' | '1440p high refresh / 4K';
+      useCaseTags?: string[];
+      description?: string;
+      targetAudience?: string;
+      partIds: CustomPrebuiltDraft['partIds'];
+    },
+    actorEmail: string
+  ): Promise<{ prebuilt: CustomPcProduct; reviewRecord: PrebuiltReviewRecord }> {
+    const name = String(payload.name || '').trim();
+    if (!name || name.length < 3) {
+      throw new Error('Prebuilt PC name must be at least 3 characters.');
+    }
+    const slug = `draft-${name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')}-${Date.now().toString(36).slice(-4)}`;
+
+    const requiredSlots: Array<keyof CustomPrebuiltDraft['partIds']> = [
+      'cpu',
+      'cooler',
+      'motherboard',
+      'gpu',
+      'ram',
+      'storage',
+      'case',
+      'psu',
+      'os'
+    ];
+    for (const slot of requiredSlots) {
+      const partId = String(payload.partIds?.[slot] || '').trim();
+      if (!partId || !PART_MAP.has(partId)) {
+        throw new Error(`Valid component partId is required for slot "${slot}".`);
+      }
+    }
+
+    const now = new Date().toISOString();
+    const draft: CustomPrebuiltDraft = {
+      id: slug,
+      name,
+      tagline: String(payload.tagline || 'Custom workshop prebuilt configuration staged for manual review').trim(),
+      shortDescription: String(payload.tagline || name).trim(),
+      tier: `${payload.categoryTier || 'Mid-range'} Custom Draft`,
+      categoryTier: payload.categoryTier || 'Mid-range',
+      resolution: payload.resolution || '1440p',
+      useCaseTags:
+        Array.isArray(payload.useCaseTags) && payload.useCaseTags.length > 0
+          ? payload.useCaseTags
+          : ['Gaming', 'Productivity'],
+      description:
+        String(payload.description || '').trim() ||
+        `${name} — custom QTR specification staged for manual technician compatibility, pricing, and photo verification before publishing.`,
+      targetAudience:
+        String(payload.targetAudience || '').trim() ||
+        'Customers seeking an assembled and tested desktop system.',
+      partIds: payload.partIds,
+      features: [
+        `CPU: ${PART_MAP.get(payload.partIds.cpu)?.name || payload.partIds.cpu}`,
+        `GPU: ${PART_MAP.get(payload.partIds.gpu)?.name || payload.partIds.gpu}`,
+        `Memory: ${PART_MAP.get(payload.partIds.ram)?.name || payload.partIds.ram}`,
+        'Full Assembly & Testing included'
+      ],
+      createdBy: actorEmail,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    const reviewRecord: PrebuiltReviewRecord = {
+      prebuiltId: draft.id,
+      reviewStatus: 'pending_review',
+      published: false,
+      reviewedBy: null,
+      reviewedAt: null,
+      reviewNotes: 'Newly staged draft. Manual administrator review required before publishing.',
+      reviewSource: 'manual_admin',
+      checklist: createDefaultChecklist(false),
+      updatedAt: now
+    };
+
+    const dbState = readDatabase();
+    dbState.customPrebuiltDrafts = dbState.customPrebuiltDrafts || [];
+    dbState.customPrebuiltDrafts.unshift(draft);
+    dbState.prebuiltReviews = dbState.prebuiltReviews || {};
+    dbState.prebuiltReviews[draft.id] = reviewRecord;
+    writeDatabase(dbState);
+
+    appendSecurityLog({
+      actorEmail,
+      action: 'create_prebuilt_draft',
+      target: draft.id,
+      outcome: 'allowed',
+      detail: `Staged unpublished prebuilt draft "${draft.name}" in pending_review status`
+    });
+
+    const created = await this.getPrebuiltById(draft.id);
+    if (!created) {
+      throw new Error('Draft saved but could not be loaded cleanly.');
+    }
+    return { prebuilt: created, reviewRecord };
+  }
+
+  public async deleteCustomPrebuiltDraft(prebuiltId: string, actorEmail: string): Promise<boolean> {
+    const dbState = readDatabase();
+    const existingDrafts = dbState.customPrebuiltDrafts || [];
+    const idx = existingDrafts.findIndex((d) => d.id === prebuiltId);
+    if (idx === -1) return false;
+
+    existingDrafts.splice(idx, 1);
+    dbState.customPrebuiltDrafts = existingDrafts;
+    if (dbState.prebuiltReviews && dbState.prebuiltReviews[prebuiltId]) {
+      delete dbState.prebuiltReviews[prebuiltId];
+    }
+    writeDatabase(dbState);
+
+    appendSecurityLog({
+      actorEmail,
+      action: 'delete_prebuilt_draft',
+      target: prebuiltId,
+      outcome: 'allowed',
+      detail: `Deleted custom prebuilt draft ${prebuiltId}`
+    });
+    return true;
+  }
+
+  public getReviewSummarySync(prebuilts: CustomPcProduct[]) {
+    return summarizePrebuiltReviews(prebuilts);
   }
 
   public sanitizePrebuiltForPublic(pc: CustomPcProduct): CustomPcProduct {

@@ -45,7 +45,7 @@ We will review your request and update you if further details are needed or once
 
 Regards,
 Qwick Tech Repairs (QTR)
-25 Emma St, Caulfield South VIC 3162
+Melbourne, VIC
 0493 711 832`;
 
   return {
@@ -80,7 +80,7 @@ ${params.trackingUrl}
 
 Regards,
 Qwick Tech Repairs (QTR)
-25 Emma St, Caulfield South VIC 3162
+Melbourne, VIC
 0493 711 832`
   };
 }

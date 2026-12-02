@@ -211,7 +211,7 @@ test('buildCustomerAccountOverview strictly isolates orders, repairs, saved buil
         customerName: 'Alice Customer',
         email: 'alice@gmail.com',
         phone: '0400111222',
-        shippingAddress: { addressLine1: '1 Main St', suburb: 'Caulfield', state: 'VIC', postcode: '3162' },
+        shippingAddress: { addressLine1: '1 Main St', suburb: 'Melbourne', state: 'VIC', postcode: '3000' },
         pcId: 'custom',
         pcName: 'Alice Custom',
         pcBasePrice: 2000,

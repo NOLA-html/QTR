@@ -223,6 +223,15 @@
   },
   "securityLogs": [
     {
+      "id": "sec-1796171973296-9mto",
+      "timestamp": "2026-12-02T00:39:33.296Z",
+      "actorEmail": "anonymous",
+      "action": "GET /api/admin/prebuilts",
+      "target": "admin_api",
+      "outcome": "denied",
+      "detail": "Authentication required. Please sign in with an authorized Google administrator account."
+    },
+    {
       "id": "sec-1796168233919-zyrl",
       "timestamp": "2026-12-01T23:37:13.919Z",
       "actorEmail": "anonymous",
@@ -246,5 +255,7 @@
     "lastRunSummary": null,
     "updatedAt": "2026-12-01T23:36:54.767Z",
     "updatedBy": "system"
-  }
+  },
+  "prebuiltReviews": {},
+  "customPrebuiltDrafts": []
 }

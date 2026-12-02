@@ -161,6 +161,9 @@ export function getGeminiAutomationConfig(): GeminiAutomationConfig {
     lastTestOk: cfg?.lastTestOk ?? null,
     lastTestModel: cfg?.lastTestModel ?? null,
     lastTestMessage: cfg?.lastTestMessage ?? null,
+    lastTestError: cfg?.lastTestError ?? null,
+    lastSuccessfulConnectedAt: cfg?.lastSuccessfulConnectedAt ?? (cfg?.lastTestOk ? cfg?.lastTestedAt ?? null : null),
+    lastSuccessfulModel: cfg?.lastSuccessfulModel ?? (cfg?.lastTestOk ? cfg?.lastTestModel ?? null : null),
     lastTestLatencyMs: cfg?.lastTestLatencyMs ?? null,
     lastRunAt: cfg?.lastRunAt ?? null,
     lastRunSummary: cfg?.lastRunSummary ?? null,
@@ -213,11 +216,14 @@ export function saveAdminGeminiApiKey(apiKeyInput: string, adminEmail: string) {
 
   fs.writeFileSync(secretPath, JSON.stringify(envelope, null, 2), { mode: 0o600 });
 
-  // Reset previous test state when key changes
+  // Reset test state when key is replaced so the new key must be verified independently
   updateGeminiAutomationConfig(
     {
       lastTestedAt: null,
       lastTestOk: null,
+      lastTestError: null,
+      lastSuccessfulConnectedAt: null,
+      lastSuccessfulModel: null,
       lastTestMessage: 'New API key saved. Click Test Connection to verify.'
     },
     adminEmail
@@ -245,6 +251,9 @@ export function removeAdminGeminiApiKey(adminEmail: string) {
     {
       lastTestedAt: null,
       lastTestOk: null,
+      lastTestError: null,
+      lastSuccessfulConnectedAt: null,
+      lastSuccessfulModel: null,
       lastTestMessage: null
     },
     adminEmail
@@ -297,6 +306,11 @@ export function getSafeGeminiSettingsStatus() {
     lastTestOk: cfg.lastTestOk ?? null,
     lastTestModel: cfg.lastTestModel || null,
     lastTestMessage: cfg.lastTestMessage || null,
+    lastTestError:
+      cfg.lastTestError ??
+      (cfg.lastTestOk === false ? cfg.lastTestMessage || 'Gemini connection failed.' : null),
+    lastSuccessfulConnectedAt: cfg.lastSuccessfulConnectedAt || null,
+    lastSuccessfulModel: cfg.lastSuccessfulModel || null,
     lastTestLatencyMs: cfg.lastTestLatencyMs ?? null,
     lastRunAt: cfg.lastRunAt || null,
     lastRunSummary: cfg.lastRunSummary || null,
@@ -340,12 +354,26 @@ export async function testGeminiConnection(options: {
     : effective.source;
 
   if (!apiKey) {
+    const missingMsg = 'No Google Gemini API key is configured. Enter an API key and save it first.';
+    if (options.persistStatus !== false && !usingOverride) {
+      updateGeminiAutomationConfig(
+        {
+          lastTestedAt: new Date().toISOString(),
+          lastTestOk: false,
+          lastTestModel: model,
+          lastTestMessage: missingMsg,
+          lastTestError: missingMsg,
+          lastTestLatencyMs: 0
+        },
+        options.adminEmail || 'Workshop Admin'
+      );
+    }
     return {
       ok: false,
       model,
       latencyMs: 0,
       source: 'none',
-      message: 'No Google Gemini API key is configured. Enter an API key and save it first.'
+      message: missingMsg
     };
   }
 
@@ -372,6 +400,7 @@ export async function testGeminiConnection(options: {
     });
 
     const latencyMs = Date.now() - started;
+    const now = new Date().toISOString();
     const text = (resp.text || '').trim();
     const message = text
       ? `Connected to ${model} (${latencyMs} ms).`
@@ -380,10 +409,13 @@ export async function testGeminiConnection(options: {
     if (options.persistStatus !== false && !usingOverride) {
       updateGeminiAutomationConfig(
         {
-          lastTestedAt: new Date().toISOString(),
+          lastTestedAt: now,
           lastTestOk: true,
           lastTestModel: model,
           lastTestMessage: message,
+          lastTestError: null,
+          lastSuccessfulConnectedAt: now,
+          lastSuccessfulModel: model,
           lastTestLatencyMs: latencyMs
         },
         options.adminEmail || 'Workshop Admin'
@@ -412,6 +444,7 @@ export async function testGeminiConnection(options: {
           lastTestOk: false,
           lastTestModel: model,
           lastTestMessage: friendly,
+          lastTestError: friendly,
           lastTestLatencyMs: latencyMs
         },
         options.adminEmail || 'Workshop Admin'

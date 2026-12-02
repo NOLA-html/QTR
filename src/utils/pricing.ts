@@ -54,6 +54,27 @@ export interface CustomPcProduct {
     suggestedPartName: string;
     suggestedPriceAUD: number;
   }>;
+  reviewStatus?: 'approved' | 'pending_review' | 'changes_requested' | 'rejected';
+  published?: boolean;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  reviewNotes?: string;
+  reviewSource?: 'manual_admin' | 'initial_verified_catalog';
+  reviewChecklist?: {
+    compatibilityVerified: boolean;
+    pricingVerified: boolean;
+    partsAvailabilityVerified: boolean;
+    photosVerified: boolean;
+  };
+  isCustomDraft?: boolean;
+  compatibilitySummary?: {
+    status: 'GREEN' | 'YELLOW' | 'RED';
+    statusLabel: string;
+    summary: string;
+    estimatedWattage: number;
+    recommendedPsuWattage: number;
+    issues: Array<{ category: string; status: 'pass' | 'warning' | 'fail'; detail: string }>;
+  };
 }
 
 export const ASSEMBLY_MAX_FEE_AUD = 250.0;

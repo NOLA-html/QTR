@@ -148,7 +148,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       const descText = [
         `Service: ${serviceType}`,
         referenceNum ? `Reference Number: ${referenceNum.toUpperCase()}` : null,
-        `Location: 25 Emma St Caulfield south 3162`,
+        `Location: QTR Workshop (Melbourne, VIC — confirmed upon booking)`,
         `Phone: 0493 711 832`,
         `Hours: Mon–Sat 9am–8pm (Sun by appointment)`,
         notes ? `Customer Notes: ${notes}` : null,
@@ -162,7 +162,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
         description: descText,
         startIso: startDateTime.toISOString(),
         endIso: endDateTime.toISOString(),
-        location: '25 Emma St Caufield south 3162, Australia'
+        location: 'QTR Workshop, Melbourne VIC, Australia'
       });
 
       setCreateSuccess(`Appointment booked and added to your Google Calendar!`);
@@ -211,14 +211,14 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
           </h1>
 
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-            Connect your Google Calendar to sync workshop appointments, track estimated completion dates for your custom PC build (Project Eclipse, NITROFORGE X3060, OVERDRIVE), or book a repair drop-off window at 25 Emma St Caulfield South.
+            Connect your Google Calendar to sync workshop appointments, track estimated completion dates for your custom PC build (Project Eclipse, NITROFORGE X3060, OVERDRIVE), or book a repair drop-off window with QTR Quick Tech Repairs.
           </p>
 
           {/* Workshop Details Card */}
           <div className="pt-2 flex flex-wrap items-center gap-6 text-xs text-slate-300">
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-blue-400" />
-              <span>25 Emma St Caulfield south 3162</span>
+              <span>Melbourne, VIC (Drop-off details sent after booking)</span>
             </div>
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-blue-400" />
@@ -310,7 +310,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 <span>Book Workshop Appointment</span>
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Schedule your computer drop-off or custom PC consultation at 25 Emma St Caulfield South.
+                Schedule your computer drop-off or custom PC consultation with our Melbourne workshop.
               </p>
             </div>
 
@@ -382,7 +382,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 <label className="block font-semibold text-slate-700 mb-1">Workshop Location</label>
                 <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                  <span className="font-medium">25 Emma St Caufield south 3162</span>
+                  <span className="font-medium">QTR Workshop · Melbourne, VIC (Details sent after booking)</span>
                 </div>
               </div>
 
@@ -486,7 +486,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 {events.map((ev) => {
                   const isQtrEvent =
                     ev.summary?.toLowerCase().includes('qtr') ||
-                    ev.location?.toLowerCase().includes('emma st') ||
+                    ev.location?.toLowerCase().includes('qtr workshop') ||
                     ev.summary?.toLowerCase().includes('repair') ||
                     ev.summary?.toLowerCase().includes('eclipse') ||
                     ev.summary?.toLowerCase().includes('nitroforge') ||

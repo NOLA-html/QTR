@@ -270,7 +270,7 @@ export const CustomerSuppliedMotherboardModal: React.FC<CustomerSuppliedMotherbo
                 </h5>
                 <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
                   <li>
-                    <strong>Drop-off / Courier:</strong> Deliver to QTR workshop at <strong>25 Emma St, Caulfield South VIC 3162</strong>.
+                    <strong>Drop-off / Courier:</strong> Deliver to our <strong>QTR Melbourne workshop</strong> (drop-off details provided after booking confirmation).
                   </li>
                   <li>
                     <strong>Technician Bench Inspection:</strong> We perform visual pin inspection (socket pins, VRM capacitors, PCB traces) and a POST power rail diagnostic before assembly.
@@ -526,7 +526,7 @@ export const CustomerSuppliedMotherboardModal: React.FC<CustomerSuppliedMotherbo
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 text-xs text-slate-600 flex items-center gap-3">
                     <Package className="w-5 h-5 text-amber-600 shrink-0" />
                     <span>
-                      Customer parts are accepted at <strong>25 Emma St, Caulfield South VIC 3162</strong> for workshop inspection and assembly.
+                      Customer parts are accepted at our <strong>QTR Melbourne workshop</strong> for inspection and assembly (drop-off details provided upon booking).
                     </span>
                   </div>
 

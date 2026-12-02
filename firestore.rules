@@ -310,6 +310,30 @@ service cloud.firestore {
         && data.role in ['admin', 'superadmin'];
     }
 
+    function isValidPrebuiltPc(data) {
+      return data.keys().hasAll(['prebuiltId', 'name', 'basePrice', 'reviewStatus', 'published', 'reviewSource', 'updatedAt'])
+        && data.keys().hasOnly([
+          'prebuiltId', 'name', 'categoryTier', 'basePrice', 'assembledMaxPrice',
+          'pricingStatus', 'compatibilityStatus', 'reviewStatus', 'published',
+          'reviewedBy', 'reviewedAt', 'reviewNotes', 'reviewSource', 'checklist', 'updatedAt'
+        ])
+        && isValidId(data.prebuiltId)
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 160
+        && (!('categoryTier' in data) || (data.categoryTier is string && data.categoryTier.size() <= 60))
+        && data.basePrice is number && data.basePrice >= 0
+        && (!('assembledMaxPrice' in data) || (data.assembledMaxPrice is number && data.assembledMaxPrice >= 0))
+        && (!('pricingStatus' in data) || (data.pricingStatus is string && data.pricingStatus.size() <= 60))
+        && (!('compatibilityStatus' in data) || data.compatibilityStatus in ['GREEN', 'YELLOW', 'RED'])
+        && data.reviewStatus in ['approved', 'pending_review', 'changes_requested', 'rejected']
+        && data.published is bool
+        && (!data.published || data.reviewStatus == 'approved')
+        && (!('reviewedBy' in data) || data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 150))
+        && (!('reviewedAt' in data) || data.reviewedAt == null || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
+        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 2000))
+        && data.reviewSource in ['manual_admin', 'initial_verified_catalog']
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
     // 4. Customer Profiles (Self-only read/create/update; zero role escalation)
     match /users/{uid} {
       allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
@@ -484,6 +508,16 @@ service cloud.firestore {
       allow create, update: if isValidId(adminId) && isVerifiedAdminToken() && isValidAdminDoc(incoming(), adminId);
       allow delete: if isValidId(adminId) && isVerifiedAdminToken();
       allow list: if isVerifiedAdminToken();
+    }
+
+    // 13. Prebuilt PCs Review & Publishing Status (Public sees approved & published only; admin writes only)
+    match /prebuilts/{prebuiltId} {
+      allow get: if isValidId(prebuiltId) && ((existing().published == true && existing().reviewStatus == 'approved') || isAdmin());
+      allow list: if (resource.data.published == true && resource.data.reviewStatus == 'approved') || isVerifiedAdminToken();
+      allow create, update: if isValidId(prebuiltId) && isAdmin()
+        && isValidPrebuiltPc(incoming())
+        && incoming().prebuiltId == prebuiltId;
+      allow delete: if isValidId(prebuiltId) && isAdmin();
     }
   }
 }

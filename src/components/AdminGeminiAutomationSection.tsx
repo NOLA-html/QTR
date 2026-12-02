@@ -44,6 +44,9 @@ interface GeminiSettingsStatus {
   lastTestOk: boolean | null;
   lastTestModel: string | null;
   lastTestMessage: string | null;
+  lastTestError?: string | null;
+  lastSuccessfulConnectedAt?: string | null;
+  lastSuccessfulModel?: string | null;
   lastTestLatencyMs: number | null;
   lastRunAt: string | null;
   lastRunSummary: string | null;
@@ -425,10 +428,10 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
             </div>
             <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-500" />
-              <span>Gemini AI &amp; Price Automation</span>
+              <span>Gemini AI Settings</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Securely manage your Google Gemini API key on the server and run verified Centre Com Australia price updates.
+              Securely manage your Google Gemini API key on the server and run Gemini-assisted Centre Com Australia price checks.
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-center">
@@ -446,7 +449,7 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
         </div>
 
         {/* Status Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
             <div className="text-[10px] font-bold uppercase text-slate-500">Stored API Key</div>
             <div className="font-mono font-bold text-slate-900">
@@ -472,6 +475,18 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+            <div className="text-[10px] font-bold uppercase text-slate-500">Last Successful Connection</div>
+            <div className="font-bold text-slate-900 truncate">
+              {settings?.lastSuccessfulConnectedAt
+                ? new Date(settings.lastSuccessfulConnectedAt).toLocaleString('en-AU')
+                : 'Never connected'}
+            </div>
+            <div className="text-[11px] text-slate-500 truncate">
+              {settings?.lastSuccessfulModel ? `Verified on ${settings.lastSuccessfulModel}` : 'Run Test Connection'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
             <div className="text-[10px] font-bold uppercase text-slate-500">Last Connection Test</div>
             <div className="font-bold text-slate-900 truncate" title={settings?.lastTestMessage || ''}>
               {settings?.lastTestedAt
@@ -494,17 +509,29 @@ export const AdminGeminiAutomationSection: React.FC<AdminGeminiAutomationSection
           </div>
         </div>
 
-        {settings?.lastTestMessage && (
-          <div
-            className={`px-4 py-2.5 rounded-xl text-xs border ${
-              settings.lastTestOk === true
-                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
-                : settings.lastTestOk === false
-                ? 'bg-rose-50/70 border-rose-200 text-rose-800'
-                : 'bg-slate-50 border-slate-200 text-slate-700'
-            }`}
-          >
-            <span className="font-bold">Diagnostic:</span> {settings.lastTestMessage}
+        {(settings?.lastTestError || !settings?.hasKey || settings?.lastTestMessage) && (
+          <div className="space-y-2">
+            {(settings?.lastTestError || (!settings?.hasKey && !loadingSettings)) && (
+              <div className="px-4 py-3 rounded-xl text-xs border bg-rose-50/80 border-rose-200 text-rose-800 flex items-start gap-2">
+                <XCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                <div>
+                  <span className="font-bold">Error Messages:</span>{' '}
+                  {settings?.lastTestError ||
+                    'No Google Gemini API key is configured. Enter your key below and save it on the server.'}
+                </div>
+              </div>
+            )}
+            {settings?.lastTestMessage && !settings?.lastTestError && (
+              <div
+                className={`px-4 py-2.5 rounded-xl text-xs border ${
+                  settings.lastTestOk === true
+                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+              >
+                <span className="font-bold">Diagnostic:</span> {settings.lastTestMessage}
+              </div>
+            )}
           </div>
         )}
 

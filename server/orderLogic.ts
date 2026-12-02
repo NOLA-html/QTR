@@ -473,7 +473,7 @@ export function buildNotificationDraft(
   eventKey: NotificationEventKey
 ): { title: string; subject: string; body: string } {
   const greeting = `Hi ${order.customerName},\n\n`;
-  const footer = `\n\nTrack your live workshop progress anytime at our Track Status page using Reference ${order.referenceNumber}.\n\n— QTR Quick Tech Repairs\n25 Emma St, Caulfield South VIC 3162 • 0493 711 832`;
+  const footer = `\n\nTrack your live workshop progress anytime at our Track Status page using Reference ${order.referenceNumber}.\n\n— QTR Quick Tech Repairs\nMelbourne, VIC • 0493 711 832`;
 
   switch (eventKey) {
     case 'order_confirmed':
@@ -486,7 +486,7 @@ export function buildNotificationDraft(
       return {
         title: 'Parts Ordered',
         subject: `Components Ordered for ${order.referenceNumber}`,
-        body: `${greeting}All components for your ${order.pcName} (${order.referenceNumber}) have now been ordered from our supplier and are tracked for arrival at our Caulfield South workshop.${footer}`
+        body: `${greeting}All components for your ${order.pcName} (${order.referenceNumber}) have now been ordered from our supplier and are tracked for arrival at our Melbourne workshop.${footer}`
       };
     case 'parts_received':
       return {
@@ -510,7 +510,7 @@ export function buildNotificationDraft(
       return {
         title: 'Ready for Collection',
         subject: `Ready for Collection: ${order.referenceNumber}`,
-        body: `${greeting}Your ${order.pcName} (${order.referenceNumber}) has passed final QC and is ready for workshop collection at 25 Emma St, Caulfield South VIC 3162 (Mon–Sat, 9am–8pm).${footer}`
+        body: `${greeting}Your ${order.pcName} (${order.referenceNumber}) has passed final QC and is ready for workshop collection in Melbourne, VIC (Mon–Sat, 9am–8pm — collection details provided separately).${footer}`
       };
     case 'dispatched': {
       const trackingLine = order.customerTracking?.trackingNumber

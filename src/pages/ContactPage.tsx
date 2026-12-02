@@ -27,18 +27,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
-  const [copiedAddress, setCopiedAddress] = useState(false);
 
   const handleCopyPhone = () => {
     navigator.clipboard?.writeText('0493 711 832');
     setCopiedPhone(true);
     setTimeout(() => setCopiedPhone(false), 2000);
-  };
-
-  const handleCopyAddress = () => {
-    navigator.clipboard?.writeText('25 Emma St Caulfield South 3162');
-    setCopiedAddress(true);
-    setTimeout(() => setCopiedAddress(false), 2000);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -276,15 +269,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-brand-blue shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-semibold text-navy">25 Emma St Caulfield South 3162</div>
-                  <button
-                    type="button"
-                    onClick={handleCopyAddress}
-                    className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-navy"
-                  >
-                    {copiedAddress ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedAddress ? 'Copied address' : 'Copy address'}</span>
-                  </button>
+                  <div className="font-semibold text-navy">Melbourne, Victoria</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">
+                    Workshop drop-off details provided after booking confirmation
+                  </div>
                 </div>
               </div>
 
